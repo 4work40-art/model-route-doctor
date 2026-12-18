@@ -1,0 +1,30 @@
+# Model Route Doctor
+
+See which model answered an OpenCode task, compare it with the requested model and check how often it got a verifiable answer right. Open **Models** in Orca's right sidebar. [По-русски](README.ru.md)
+
+**0.41.0-beta.1** · Orca 1.4.248+ · tested on Windows with OpenCode and OpenRouter. The panel uses local records. Installing the panel alone does not connect a provider.
+
+## First run
+
+1. In a test profile run `orca plugin install 4work40-art/model-route-doctor --ref v0.41.0-beta.1`. Review the requested access and repeat with the exact approval fingerprint Orca displays. An earlier build with this ID shares its settings and may be replaced.
+2. **Read the adapter notice below before connecting OpenCode.** Download the same tagged source. Back up your OpenCode configuration. With OpenCode stopped, put adapter.mjs in the OpenCode config's plugins directory under the name model-route-doctor.js. The default is ~/.config/opencode/plugins. Use only one copy. To keep your existing routes untouched, use a separate OpenCode configuration.
+3. Run `node preflight.mjs` from this release in your OpenCode environment. If needed append the absolute path to the OpenCode executable. Stop on errors. This checks the installed file and OpenRouter catalog labels, not future prices. Start OpenCode in a new Orca terminal with your own OpenRouter account. Pick a currently free model, check its provider pricing and send `Calculate 15% of 4280. Only number.` Expect 642. This consumes quota. Never enter an API key into the panel.
+4. Open Models → Quality. Look for a Math result. Sessions shows matched terminals in the current workspace. History compares requested and responding IDs. If the SDK does not identify a live session, a recent terminal record may be shown with a label. It expires after a day. Closing a terminal does not erase profile-wide quality results.
+
+## What counts
+
+The local checker recognizes exact reply, arithmetic, percentage, stock, sum and sorting templates. Try `Inventory: 38 x 24 - 83. Only number.` or `Sum amounts: 249, 135, 73, 42. Only number.` Only supported completed free answers with reported zero cost count. An OK probe or HTTP 200 alone never proves correctness. Unsupported wording, tool calls and ambiguous responses can leave a gap. No grading of arbitrary code or prose.
+
+Quality covers up to 30 days. The score combines a conservative accuracy estimate (70%), service availability (15%), speed (10%) and recency (5%). A single correct answer can still score low. Response timing excludes some startup overhead. The status bar does not infer focus. Hidden panels can update late.
+
+## Adapter notice and privacy
+
+The trusted worker runs with your OS user's permissions. It reads workspace, terminal and agent metadata and local files. It does not request terminal transcripts. No analytics or developer server. The optional **active routing adapter** changes the OpenCode model catalog and can reject unsupported requests. It inspects prompts and streamed replies locally. It uses the configured provider for inference, checks pricing and queries OpenRouter quota using the existing credential. Explicit free routes are preferred. The automatic router can select a different model. Additional fallback for explicitly selected models requires MRD_ENABLE_FALLBACK=1. Existing billing and routing settings can affect behavior. Do not rely on a catalog label as a spending cap. If a mixed catalog appears, stop and check adapter loading and pricing before sending a request. This beta is intended for a dedicated free profile.
+
+Local files under ~/.model-route-doctor may include hashes of identifiers, timestamps, model IDs, costs, quota, history, settings and verdicts. No prompt or answer text is needed in the rating record. Use the same MRD_PROFILE_ID for Orca and OpenCode if separating records. Restart both after changes. A detected adapter file is not proof it loaded.
+
+## Remove or troubleshoot
+
+If no result appears, verify the profile, plugin filename, provider, exact wording and reported cost. Check for a 429 and wait for the provider reset. Stop OpenCode, remove only the adapter you installed, restore your backup, restart OpenCode and uninstall the panel in Orca. Local history survives uninstall. Delete only the dedicated profile if you want to erase its records.
+
+Run `node checks.mjs`, `orca plugin validate .` and `orca plugin test .` from the tagged source. Report issues without transcripts, credentials or session IDs. MIT license.

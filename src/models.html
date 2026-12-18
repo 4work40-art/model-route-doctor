@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Model Route Doctor</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7fa,#16181e);--card:light-dark(#fff,#20232b);--ink:light-dark(#222734,#f1f3f7);--sub:light-dark(#546073,#acb6c9);--rule:light-dark(#dce1e9,#373d49);--accent:light-dark(#514ac2,#b0a7ff);--soft:light-dark(#efedff,#332f50);--ok:light-dark(#006953,#69dfbb);--warn:light-dark(#994610,#ffba7d)}
+*{box-sizing:border-box}body{margin:0 auto;padding:16px;max-width:850px;background:var(--bg);color:var(--ink);font:13px/1.5 system-ui,sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+header,.line,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:16px;letter-spacing:-.45px}h2{font-size:15px;letter-spacing:-.2px}small,.muted,footer{color:var(--sub);font-size:12px}
+button,input{color:inherit;font:inherit;border:1px solid var(--rule);background:var(--card);border-radius:8px;padding:6px 10px;min-height:34px;cursor:pointer}input{cursor:text;width:100%;margin:0 0 12px}button:hover{background:var(--soft)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button:disabled{opacity:.6}
+.brand{display:flex;align-items:center;gap:8px}.brand svg{color:var(--accent);width:25px;height:25px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);margin:16px 0;border-bottom:1px solid var(--rule)}nav button{border:0;border-radius:0;background:transparent;padding:8px 2px;color:var(--sub);border-bottom:2px solid transparent;font-weight:600}nav [aria-selected=true]{color:var(--accent);border-color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.tile,.card{border:1px solid var(--rule);border-radius:12px;background:var(--card);padding:13px}.tile strong{display:block;font-size:22px;letter-spacing:-.6px}.card{margin:9px 0}.card p,.card .muted{margin-top:5px}.kicker{margin:19px 0 7px;color:var(--sub);font-size:11px;letter-spacing:1.1px;text-transform:uppercase;font-weight:650}.ok{color:var(--ok)}.warn{color:var(--warn)}.badge{font-size:12px;font-weight:600}.model{font-size:16px;font-weight:650;margin:6px 0 2px}.action{color:var(--accent);border:0;background:var(--soft);font-weight:600;font-size:12px}.note{padding:10px 12px;border-left:3px solid var(--accent);background:var(--soft);margin:10px 0;border-radius:4px 9px 9px 4px}.rule{border-top:1px solid var(--rule);padding-top:10px;margin-top:12px}footer{margin-top:18px;border-top:1px solid var(--rule);padding-top:10px}progress{width:100%;accent-color:var(--accent)}[hidden]{display:none!important}summary{cursor:pointer;color:var(--accent);margin-top:8px}code{font-size:12px;white-space:normal}
+@media(max-width:380px){body{padding:10px}.tile{padding:9px 7px}.tile strong{font-size:18px}.tile small,nav button{font-size:11px}h1{font-size:14px}.brand{gap:5px}}
+@media(max-width:295px){nav{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
+</style></head><body>
+<header><div class="brand"><svg aria-hidden="true" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="1" y="1" width="24" height="24" rx="7"/><path d="M4 14h5l3-8 3 14 3-8 2 2h3"/></svg><h1>Model Route Doctor</h1></div><button id="refresh">↻ Refresh</button></header>
+<nav role="tablist" aria-label="Model records"></nav>
+<div id="message" role="status" aria-atomic="true">Loading local records…</div>
+<input id="search" type="search" placeholder="Filter by session, model or provider" aria-label="Filter records" hidden>
+<main id="view" role="tabpanel" tabindex="0"></main>
+<footer><span>OpenCode · Local records</span><span id="stamp"></span></footer>
+<script>
+'use strict'
+const $=s=>document.querySelector(s),main=$('main'),search=$('#search'),tabs=[],labels=['Overview','Sessions','History','Quality']
+let page=0,data,signature='',busy=false,scope='',picked=''
+function add(parent,tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e}
+function time(t){return Number.isFinite(t)?new Date(t).toLocaleTimeString('en-GB'):'No timestamp'}
+function price(v){return Number.isFinite(v)&&v>=0?'$'+v:'Cost unknown'}
+function pretty(v){return !v||v==='—'?'No confirmed response':v.split('/').pop().replace(':free','').replace('nemotron-3-nano-omni-30b-a3b-reasoning','Nemotron Nano Omni').replace('nemotron-3-ultra-550b-a55b','Nemotron Ultra').replace('nemotron-3.5-lightning','Nemotron Lightning').replace('nemotron-3.5-super-vl','Nemotron Super VL')}
+function rate(v){return v>=200&&v<300}
+function badge(box,v){add(box,'span',v?'● HTTP '+v:'○ No response','badge '+(rate(v)?'ok':v?'warn':'muted'))}
+function choose(i,focus=true){page=i;picked='';search.value='';tabs.forEach((b,j)=>{b.tabIndex=i===j?0:-1;b.setAttribute('aria-selected',i===j)});main.setAttribute('aria-labelledby',tabs[i].id);search.hidden=i!==1&&i!==2;if(focus)tabs[i].focus();draw()}
+labels.forEach((name,i)=>{const b=add($('nav'),'button',name);tabs.push(b);b.id='tab'+i;b.setAttribute('role','tab');b.setAttribute('aria-controls','view');b.onclick=()=>choose(i);b.onkeydown=e=>{const next={ArrowLeft:(i+3)%4,ArrowRight:(i+1)%4,Home:0,End:3}[e.key];if(next!==undefined){e.preventDefault();choose(next)}}})
+function section(){return add(main,'section','','card')}
+function note(t){add(main,'div',t,'note')}
+function historyFor(t){choose(2);picked=t.key;draw()}
+function card(t){
+ const s=section(),row=add(s,'div','','line'),e=t.events.at(-1)
+ add(row,'h2',t.title);badge(row,t.status)
+ if(t.recorded)add(s,'small','Last response in this terminal','muted')
+ add(s,'div',pretty(t.model),'model')
+ add(s,'div',[t.provider==='openrouter'?'OpenRouter':t.provider,time(t.time),price(e?.cost)].join('  ·  '),'muted')
+ if(t.status===429)add(s,'p','Rate limit reached. Check the provider quota before retrying.','warn')
+ else if(t.status>=400)add(s,'p','Request failed. Check provider access before retrying.','warn')
+ else if(t.ambiguous)add(s,'p','Concurrent requests. Model identity is uncertain.','warn')
+ else if(e?.requested&&e.model&&e.requested!==e.model)add(s,'p','Requested '+pretty(e.requested)+' · '+(e.reason&&e.reason!=='unknown'?e.reason:'Switch reason unavailable'),'warn')
+ if(t.events.length){const bottom=add(s,'div','','line rule');add(bottom,'small',t.events.length+' recorded '+(t.events.length===1?'attempt':'attempts'));const b=add(bottom,'button','View history →','action');b.setAttribute('aria-label','History for '+t.title);b.onclick=()=>historyFor(t)}
+}
+function draw(){
+ main.replaceChildren();if(!data)return
+ const list=[...data.tabs].sort((a,b)=>(b.time||0)-(a.time||0)),q=data.q
+ const matches=x=>x.toLowerCase().includes(search.value.trim().toLowerCase())
+ if(page===0){
+  const grid=add(main,'div','','grid'),events=list.map(t=>t.events.at(-1))
+  const known=events.length&&events.every(e=>Number.isFinite(e?.cost)&&e.cost>=0)
+  for(const [k,v] of [['Sessions',list.length],['HTTP 2xx',list.filter(t=>rate(t.status)).length],['Last costs',known?price(+events.reduce((s,e)=>s+e.cost,0).toFixed(8)):'—']]){
+   const tile=add(grid,'div','','tile');add(tile,'small',k);add(tile,'strong',v)
+  }
+  for(const a of data.alerts||[])if(!a.startsWith('Open Sessions')&&!a.startsWith('No OpenCode'))note(a)
+  if(!list.length){
+   const s=section(),cfg=data.setup||{}
+   add(s,'h2',cfg.results?'Verified results available':cfg.seen?'Local catalog found':cfg.installed?'Adapter file found':'Connect OpenCode')
+   if(data.status==='Workspace unavailable')add(s,'p','Workspace unavailable. Open a project in Orca.')
+   if(cfg.results){
+    add(s,'p','No live terminal match. Quality includes checked tasks across this profile.')
+    add(s,'button','View quality →','action').onclick=()=>choose(3)
+   }else{
+    if(!cfg.installed&&!cfg.seen)add(s,'p','1. Review adapter.mjs and its routing permissions in the README. Back up existing settings. Install it as model-route-doctor.js in the OpenCode plugins folder.')
+    add(s,'p',cfg.seen?'Choose a free OpenRouter model in OpenCode.':'Restart OpenCode in an Orca terminal. Select a verified free OpenRouter model.')
+    add(s,'code','Calculate 15% of 4280. Only number.')
+    add(s,'p','Send the example yourself. Expect 642. Check Quality for the verdict. A request uses provider quota.','muted')
+   }
+  }
+  else{add(main,'div','Latest responses','kicker');list.slice(0,3).forEach(card);if(list.length>3)add(main,'button','All sessions →','action').onclick=()=>choose(1);add(main,'p','Last costs sum the latest recorded attempt per session. HTTP success does not verify the answer.','muted')}
+  if(data.integration?.hasQuota){const s=section();add(s,'h2','OpenRouter · free requests left');const [v,n]=q.label.replace(/^[!~]/,'').split('/').map(Number);add(s,'div',v+' / '+n,'model');if(n>0){const p=add(s,'progress');p.max=n;p.value=v;p.setAttribute('aria-label','Remaining requests')}add(s,'small',(q.label.startsWith('~')?'Stale · ':'Updated · ')+q.at)}
+  const d=add(main,'details','','card');add(d,'summary','Profile usage');for(const l of data.usage||[])add(d,'p',l)
+ }else if(page===1){
+  add(main,'p','Sessions in this workspace, newest response first. Tab focus is unavailable.','muted')
+  list.filter(t=>matches([t.title,t.model,t.provider,pretty(t.model)].join(' '))).forEach(card)
+  if(!main.querySelector('section'))note('No matching sessions')
+ }else if(page===2){
+  if(picked){const row=add(main,'div','','line');add(row,'h2',list.find(t=>t.key===picked)?.title||'Session ended');add(row,'button','All sessions','action').onclick=()=>{picked='';draw()}}
+  const entries=list.filter(t=>!picked||t.key===picked).flatMap(t=>t.events.map(e=>({...e,title:t.title}))).filter(e=>matches([e.title,e.model,e.provider,e.requested,pretty(e.model)].join(' '))).sort((a,b)=>b.timestamp-a.timestamp)
+  if(!entries.length)note('No matching attempts')
+  for(const e of entries.slice(0,100)){
+   const s=section(),r=add(s,'div','','line');add(r,'h2',e.title);badge(r,e.status)
+   add(s,'p','Requested','muted');add(s,'code',e.requested||'Unknown')
+   add(s,'p','Responded','muted');add(s,'code',e.ambiguous?'Uncertain':e.model||'No confirmed response')
+   if(e.reason&&e.reason!=='unknown')add(s,'p',e.reason)
+   add(s,'div',time(e.timestamp)+' · '+price(e.cost),'rule')
+  }
+  if(entries.length>100)note('Showing the latest 100 matches')
+ }else{
+  add(main,'h2','Verified tasks · 30 days');add(main,'p','Profile-wide checks. Score weighs accuracy, availability, speed and recency. Small samples are provisional.','muted')
+  if(!data.scores.length)note('No verified results yet. HTTP success alone does not establish accuracy.')
+  const help=add(main,'details');add(help,'summary','Which tasks count?');add(help,'p','Exact replies, arithmetic, percentages, inventory, totals and sorting with a known answer. Only confirmed zero-cost answers count. Open-ended work is not graded.');add(help,'code','Sum amounts: 25, 17, 8. Only number.')
+  for(const v of data.scores){const s=section(),[title,details]=v.split('|');add(s,'h2',title);add(s,'p',details||'','muted')}
+ }
+}
+async function reload(force=false){
+ if(busy)return;busy=true;$('#refresh').disabled=true
+ try{
+  const next=await window.orca.plugin.request('snapshot',{refresh:force})
+  if(!Array.isArray(next?.tabs)||!Array.isArray(next.scores))throw Error()
+  const sig=JSON.stringify([next.scope,next.setup,next.tabs,next.alerts,next.q,next.usage,next.scores,next.status])
+  if(scope!==next.scope){scope=next.scope;picked='';search.value=''}
+  data=next;$('#message').textContent='';$('#stamp').textContent='Updated '+time(next.at)
+  if(signature!==sig){signature=sig;draw()}
+ }catch{data=null;signature='';picked='';main.replaceChildren();$('#stamp').textContent='';$('#message').textContent='Records unavailable. Refresh to retry.'}
+ finally{busy=false;$('#refresh').disabled=false}
+}
+choose(0,false);search.oninput=draw;$('#refresh').onclick=()=>reload(true);let timer
+function schedule(){
+ clearTimeout(timer)
+ timer=setTimeout(()=>{reload();schedule()},document.hidden?15000:5000)
+}
+function resume(){if(!document.hidden)reload();schedule()}
+document.addEventListener('visibilitychange',resume)
+window.addEventListener('pageshow',resume)
+window.addEventListener('focus',resume)
+window.addEventListener('pagehide',()=>clearTimeout(timer))
+reload();schedule()
+</script></body></html>

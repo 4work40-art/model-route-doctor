@@ -1,0 +1,26 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mockHost,mountWorker} from 'orca/testing'
+import * as mod from './src/status.mjs'
+test('SDK status, workspace filter, ambiguity, cleanup',async()=>{
+ const context={branch:'main',displayName:'Alpha',workspaceId:'alpha',terminals:[{id:'term1'}]}
+ const a={terminalId:'term1',sessionId:'ses_39Test',title:'Example',agent:'opencode',state:'done',stateStartedAt:1}
+ const host=mockHost({results:{'workspace.readContext':context,'agents.list':{agents:[a]},'statusBar.update':{ok:true}}})
+ const worker=await mountWorker(mod,{host,commands:['models.open'],events:['agent.status.changed','workspace.changed']})
+ try{
+  await worker.command('models.open')
+  const read=()=>worker.request('snapshot',{refresh:true},{panel:'models'})
+  const first=await read()
+  assert.equal(first.tabs.length,1,JSON.stringify([first.status,host.calls,worker.refusals]))
+  assert.equal(first.tabs[0].model,'—')
+  assert.equal(first.tabs[0].key.length,64);assert.equal(first.scope.length,64)
+  assert(!JSON.stringify(first).includes(a.sessionId))
+  host.respond('agents.list',{agents:[a,a]})
+  assert.equal((await read()).tabs.length,0)
+  host.respond('workspace.readContext',{branch:'main',displayName:'Beta',workspaceId:'beta',terminals:[]})
+  await worker.emit('workspace.changed',{context:null})
+  assert.equal((await read()).tabs.length,0)
+  assert(host.callsOf('statusBar.update').length)
+  assert.deepEqual(worker.refusals,[])
+ }finally{await worker.deactivate()}
+})

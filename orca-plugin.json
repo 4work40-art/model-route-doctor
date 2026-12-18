@@ -1,0 +1,48 @@
+{
+    "manifestVersion":  2,
+    "publisher":  "4work40-art",
+    "id":  "model-route-doctor",
+    "name":  "Model Route Doctor",
+    "version":  "0.41.0-beta.1",
+    "description":  "Check which model answered each OpenCode session, compare verified outcomes and inspect reported costs in the Models panel.",
+    "engines":  {
+                    "orca":  "\u003e=1.4.248"
+                },
+    "execution":  "trusted-worker",
+    "pluginApi":  1,
+    "main":  "src/status.mjs",
+    "contributes":  {
+                        "statusBarItems":  [
+                                               {
+                                                   "icon":  "bot",
+                                                   "id":  "actual",
+                                                   "text":  "Models",
+                                                   "command":  "models.open"
+                                               }
+                                           ],
+                        "panels":  [
+                                       {
+                                           "title":  "Models",
+                                           "entry":  "src/models.html",
+                                           "id":  "models",
+                                           "icon":  "activity",
+                                           "ui":  "html"
+                                       }
+                                   ],
+                        "commands":  [
+                                         {
+                                             "id":  "models.open",
+                                             "title":  "Models — refresh session records"
+                                         }
+                                     ]
+                    },
+    "capabilities":  [
+                         {
+                             "kind":  "agent:read"
+                         },
+                         {
+                             "kind":  "workspace:read"
+                         }
+                     ],
+    "icon":  "assets/icon.png"
+}
