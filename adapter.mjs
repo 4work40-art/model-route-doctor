@@ -493,11 +493,25 @@ export default{
       }
     }catch{allowed.clear()}
     cap=nextCap;modes=nextModes
+    if(!stopped)try{
+     mkdirSync(DIR,{recursive:true})
+     const dest=join(DIR,'prices42.json'),tmp=dest+'.'+randomUUID()+'.tmp'
+     writeFileSync(tmp,JSON.stringify({at:Date.now(),free:[...allowed]}),{flag:'wx',mode:0o600})
+     renameSync(tmp,dest)
+    }catch{console.warn('MRD price evidence unavailable')}
     return allowed
     }
-    let allowed=new Set(), l=0, pending=load().then(a=>{allowed=a;l=Date.now()}).finally(()=>{pending=undefined}), stopped=false
+    let stopped=false
+    let allowed=new Set(), l=0, pending=load().then(a=>{allowed=a;l=Date.now()}).finally(()=>{pending=undefined})
     // A slow price feed must not keep the filter out of the host.
     let filteredEarly38=false
+    const preview=new Set()
+    try{
+     const snap=JSON.parse(readFileSync(join(DIR,'prices42.json'),'utf8'))
+     if(Number.isSafeInteger(snap.at)&&snap.at<=Date.now()&&Date.now()-snap.at<300000)
+      for(const id of snap.free)if(concrete32(id)||id==='openrouter/free')preview.add(id)
+    }catch{}
+    if(!preview.size)await Promise.race([pending,new Promise(r=>{const t=setTimeout(r,700);t.unref?.()})])
     let catalog=new Map(),visible32=new Set()
     await ctx.model.transform(editor=>{
       if(!l)filteredEarly38=true;const routes32=new Set(),rates=new Map();let cfg;try{cfg=billing()}catch{}
@@ -505,7 +519,7 @@ export default{
         const price=tariff(m),key=m.providerID+'/'+m.id
         if(price)rates.set(key,price)
         if(m.providerID==='openrouter'&&concrete32(m.id))routes32.add(m.id)
-        if(m.providerID==='openrouter'&&(allowed.has(m.id)||(!l&&(concrete32(m.id)||m.id==='openrouter/free')))||m.providerID!=='openrouter'&&(price?.free||cfg&&approved(cfg,key,price)))continue
+        if(m.providerID==='openrouter'&&(allowed.has(m.id)||(!l&&preview.has(m.id)))||m.providerID!=='openrouter'&&(price?.free||cfg&&approved(cfg,key,price)))continue
         editor.remove(m.providerID,m.id)
       }
       catalog=rates;visible32=routes32

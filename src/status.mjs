@@ -74,11 +74,29 @@ function scores(){refresh14(resolve(directory37));if(scoreCache&&Date.now()-scor
  }catch{return []}
 }
 function pretty(m){return !m||m==='—'?'No active model':m.split('/').pop().replace(':free','').replace('nemotron-3.5-lightning','Lightning').replace('nemotron-3.5-super-vl','Super VL').replace('nemotron-3-nano-omni-30b-a3b-reasoning','Nano Omni').replace('nemotron-3-ultra-550b-a55b','Ultra')}
-function setupState(){
+const releaseAdapter=new URL('../adapter.mjs',import.meta.url)
+let expectedHash,setupCache,setupAt=0
+function setupState(force){
+ const now=Date.now()
+ if(!force&&setupCache&&now>=setupAt&&now-setupAt<2000)return {...setupCache,results:cachedChecks.length}
  const path=join(process.env.OPENCODE_CONFIG_DIR||join(process.env.XDG_CONFIG_HOME||join(homedir(),'.config'),'opencode'),'plugins','model-route-doctor.js')
- let installed=false
- try{installed=fs.lstatSync(path).isFile()}catch{}
- return {installed,seen:fs.existsSync(join(directory37,'routes.json')),results:cachedChecks.length}
+ let adapter='missing',prices='unknown',count=0
+ try{
+  const stat=fs.lstatSync(path)
+  adapter='different'
+  if(stat.isFile()&&stat.size<1048576){
+   expectedHash??=digest(readFileSync(releaseAdapter))
+   if(expectedHash===digest(readFileSync(path)))adapter='matched'
+  }
+ }catch(e){if(e.code!=='ENOENT')adapter='unreadable'}
+ try{
+  const p=JSON.parse(readFileSync(join(directory37,'prices42.json'),'utf8'))
+  const age=Date.now()-p.at
+  count=Array.isArray(p.free)?p.free.length:0
+  prices=!Number.isSafeInteger(p.at)||age<0||age>300000?'stale':count?'recent':'failed'
+ }catch{}
+ setupAt=now
+ return setupCache={adapter,prices,count,installed:adapter==='matched',seen:prices==='recent',results:cachedChecks.length}
 }
 let cachedChecks=[],cachedHealth=[],cacheTime=0
 function policy28(c){
@@ -168,7 +186,7 @@ function quotaLabel(){
  const q=JSON.parse(fs.readFileSync(resolve(directory37,'daily.json'),'utf8'))
  const age=Date.now()-q.at
  if([q.remaining,q.limit,q.at].every(Number.isSafeInteger)&&age>=0&&q.limit>0&&q.remaining>=0&&q.remaining<=q.limit&&age<86400000&&new Date(q.at).toISOString().slice(0,10)===new Date().toISOString().slice(0,10))
- return {hint:age>120000?"Stale forecast":q.hint,label:(age>120000?'~':q.remaining<=q.limit*threshold()/100?'!':'')+q.remaining+'/'+q.limit,at:new Date(q.at).toLocaleString('en-US')}
+ return {hint:age>120000?"Stale forecast":q.hint,label:(age>120000?'~':q.remaining<=q.limit*threshold()/100?'!':'')+q.remaining+'/'+q.limit,at:q.at}
  }catch{}
  return {label:'—/—',at:'no data'}
 }
@@ -211,7 +229,7 @@ async function collect(){
  if(tabs.length>1)alerts.push('Open Sessions to compare responses. The SDK does not report tab focus.')
  if(q.label.startsWith('!'))alerts.push('Free quota running low')
  const status=tabs.length===1?'One session':tabs.length+' sessions'
- return {scope:digest(context.workspaceId),tabs,q,integration,alerts,status}
+ return {scope:digest(context.workspaceId),agents:agents.length,terminals:allowed.size,tabs,q,integration,alerts,status}
 }
 async function drain(){
  while(!closed){
@@ -242,7 +260,7 @@ orca.commands.register('models.open',async()=>{invalidate14();cache28=null;await
 orca.panels.handle('snapshot',async input=>{
  if(input?.refresh){invalidate14();cache28=null}
  await Promise.all([refresh(),refresh14(directory37)])
- return JSON.parse(JSON.stringify({...current,setup:setupState(),scores:scores(),usage:usage28().lines,at:Date.now()}))
+ return JSON.parse(JSON.stringify({...current,setup:setupState(input?.refresh),scores:scores(),usage:usage28().lines,at:Date.now()}))
 })
 const subs=['workspace.changed','agent.status.changed'].map(n=>orca.events.on(n,changed))
 const interval=setInterval(refresh,5000)

@@ -17,9 +17,11 @@ function check(){
  const profile=process.env.MRD_PROFILE_ID||''
  if(profile&&!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(profile))throw Error('Invalid profile')
  const dir=resolve(homedir(),'.model-route-doctor',profile?'profiles/p-'+profile:'')
+ const prices=JSON.parse(readFileSync(join(dir,'prices42.json'),'utf8'))
+ if(!Number.isSafeInteger(prices.at)||prices.at<start-1000||prices.at>Date.now()||!Array.isArray(prices.free)||routes.some(id=>!prices.free.includes(id.slice(11))))throw Error('No current zero price for every displayed OpenRouter route.')
  const time=lstatSync(join(dir,'routes.json')).mtimeMs
  if(time<start-1000||time>Date.now()+1000)throw Error('No fresh adapter activity.')
- console.log('PASS: adapter matches and the OpenRouter catalog contains only free labels ('+routes.length+'). Verify current prices before use. No task sent.')
+ console.log('PASS: adapter matches and the OpenRouter catalog contains verified zero prices ('+routes.length+'). Verify current prices before use. No task sent.')
 }
 const start=Date.now()
 try{check()}catch(e){console.error('STOP: '+(e.code?'Check installation and permissions.':e.message));process.exitCode=1}

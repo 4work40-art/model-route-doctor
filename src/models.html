@@ -13,8 +13,8 @@ nav{display:grid;grid-template-columns:repeat(4,1fr);margin:16px 0;border-bottom
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.tile,.card{border:1px solid var(--rule);border-radius:12px;background:var(--card);padding:13px}.tile strong{display:block;font-size:22px;letter-spacing:-.6px}.card{margin:9px 0}.card p,.card .muted{margin-top:5px}.kicker{margin:19px 0 7px;color:var(--sub);font-size:11px;letter-spacing:1.1px;text-transform:uppercase;font-weight:650}.ok{color:var(--ok)}.warn{color:var(--warn)}.badge{font-size:12px;font-weight:600}.model{font-size:16px;font-weight:650;margin:6px 0 2px}.action{color:var(--accent);border:0;background:var(--soft);font-weight:600;font-size:12px}.note{padding:10px 12px;border-left:3px solid var(--accent);background:var(--soft);margin:10px 0;border-radius:4px 9px 9px 4px}.rule{border-top:1px solid var(--rule);padding-top:10px;margin-top:12px}footer{margin-top:18px;border-top:1px solid var(--rule);padding-top:10px}progress{width:100%;accent-color:var(--accent)}[hidden]{display:none!important}summary{cursor:pointer;color:var(--accent);margin-top:8px}code{font-size:12px;white-space:normal}
 @media(max-width:380px){body{padding:10px}.tile{padding:9px 7px}.tile strong{font-size:18px}.tile small,nav button{font-size:11px}h1{font-size:14px}.brand{gap:5px}}
 @media(max-width:295px){nav{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
-</style></head><body>
-<header><div class="brand"><svg aria-hidden="true" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="1" y="1" width="24" height="24" rx="7"/><path d="M4 14h5l3-8 3 14 3-8 2 2h3"/></svg><h1>Model Route Doctor</h1></div><button id="refresh">↻ Refresh</button></header>
+header button{padding:4px 8px;min-width:32px}header .line{gap:4px}.ok{color:var(--ok)}.card code{display:block;padding:8px;background:var(--bg);border-radius:6px}summary{cursor:pointer}nav button{font-size:12px}nav [aria-selected=true]{background:var(--soft);border-radius:6px 6px 0 0}.grid{margin-bottom:12px}.tile strong{letter-spacing:-.4px} @media(max-width:360px){nav button{font-size:11px}header h1{font-size:13px}} </style></head><body>
+<header><div class="brand"><svg aria-hidden="true" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="1" y="1" width="24" height="24" rx="7"/><path d="M4 14h5l3-8 3 14 3-8 2 2h3"/></svg><h1>Model Route Doctor</h1></div><div class="line"><button id="lang">RU</button><button id="refresh">↻</button></div></header>
 <nav role="tablist" aria-label="Model records"></nav>
 <div id="message" role="status" aria-atomic="true">Loading local records…</div>
 <input id="search" type="search" placeholder="Filter by session, model or provider" aria-label="Filter records" hidden>
@@ -25,92 +25,155 @@ nav{display:grid;grid-template-columns:repeat(4,1fr);margin:16px 0;border-bottom
 const $=s=>document.querySelector(s),main=$('main'),search=$('#search'),tabs=[],labels=['Overview','Sessions','History','Quality']
 let page=0,data,signature='',busy=false,scope='',picked=''
 function add(parent,tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e}
-function time(t){return Number.isFinite(t)?new Date(t).toLocaleTimeString('en-GB'):'No timestamp'}
-function price(v){return Number.isFinite(v)&&v>=0?'$'+v:'Cost unknown'}
-function pretty(v){return !v||v==='—'?'No confirmed response':v.split('/').pop().replace(':free','').replace('nemotron-3-nano-omni-30b-a3b-reasoning','Nemotron Nano Omni').replace('nemotron-3-ultra-550b-a55b','Nemotron Ultra').replace('nemotron-3.5-lightning','Nemotron Lightning').replace('nemotron-3.5-super-vl','Nemotron Super VL')}
+function time(t){return Number.isFinite(t)?new Date(t).toLocaleTimeString('en-GB'):t('No timestamp','Нет времени')}
+function price(v){return Number.isFinite(v)&&v>=0?'$'+v:t('Cost unknown','Цена неизвестна')}
+function pretty(v){return !v||v==='—'?t('No confirmed response','Нет подтверждения'):v.split('/').pop().replace(':free','').replace('nemotron-3-nano-omni-30b-a3b-reasoning','Nemotron Nano Omni').replace('nemotron-3-ultra-550b-a55b','Nemotron Ultra').replace('nemotron-3.5-lightning','Nemotron Lightning').replace('nemotron-3.5-super-vl','Nemotron Super VL')}
 function rate(v){return v>=200&&v<300}
-function badge(box,v){add(box,'span',v?'● HTTP '+v:'○ No response','badge '+(rate(v)?'ok':v?'warn':'muted'))}
+function badge(box,v){add(box,'span',v?'● HTTP '+v:t('○ No response','○ Нет ответа'),'badge '+(rate(v)?'ok':v?'warn':'muted'))}
 function choose(i,focus=true){page=i;picked='';search.value='';tabs.forEach((b,j)=>{b.tabIndex=i===j?0:-1;b.setAttribute('aria-selected',i===j)});main.setAttribute('aria-labelledby',tabs[i].id);search.hidden=i!==1&&i!==2;if(focus)tabs[i].focus();draw()}
 labels.forEach((name,i)=>{const b=add($('nav'),'button',name);tabs.push(b);b.id='tab'+i;b.setAttribute('role','tab');b.setAttribute('aria-controls','view');b.onclick=()=>choose(i);b.onkeydown=e=>{const next={ArrowLeft:(i+3)%4,ArrowRight:(i+1)%4,Home:0,End:3}[e.key];if(next!==undefined){e.preventDefault();choose(next)}}})
 function section(){return add(main,'section','','card')}
 function note(t){add(main,'div',t,'note')}
 function historyFor(t){choose(2);picked=t.key;draw()}
-function card(t){
- const s=section(),row=add(s,'div','','line'),e=t.events.at(-1)
- add(row,'h2',t.title);badge(row,t.status)
- if(t.recorded)add(s,'small','Last response in this terminal','muted')
- add(s,'div',pretty(t.model),'model')
- add(s,'div',[t.provider==='openrouter'?'OpenRouter':t.provider,time(t.time),price(e?.cost)].join('  ·  '),'muted')
- if(t.status===429)add(s,'p','Rate limit reached. Check the provider quota before retrying.','warn')
- else if(t.status>=400)add(s,'p','Request failed. Check provider access before retrying.','warn')
- else if(t.ambiguous)add(s,'p','Concurrent requests. Model identity is uncertain.','warn')
- else if(e?.requested&&e.model&&e.requested!==e.model)add(s,'p','Requested '+pretty(e.requested)+' · '+(e.reason&&e.reason!=='unknown'?e.reason:'Switch reason unavailable'),'warn')
- if(t.events.length){const bottom=add(s,'div','','line rule');add(bottom,'small',t.events.length+' recorded '+(t.events.length===1?'attempt':'attempts'));const b=add(bottom,'button','View history →','action');b.setAttribute('aria-label','History for '+t.title);b.onclick=()=>historyFor(t)}
+let ru=navigator.language.toLowerCase().startsWith('ru'),step=0,guide=false
+try{const saved=localStorage.getItem('mrd-language');if(saved)ru=saved==='ru'}catch{}
+const t=(en,r)=>ru?r:en
+function translate(){
+ document.documentElement.lang=ru?'ru':'en'
+ $('#lang').textContent=ru?'EN':'RU'
+ $('#lang').setAttribute('aria-label',t('Switch to Russian','Перейти на английский'))
+ $('#refresh').title=t('Refresh','Обновить');$('#refresh').setAttribute('aria-label',$('#refresh').title)
+ $('nav').setAttribute('aria-label',t('Model records','Данные моделей'))
+ search.placeholder=t('Session, model or provider','Сессия, модель или провайдер')
+ search.setAttribute('aria-label',search.placeholder)
+ $('footer span').textContent=t('OpenCode · Local','OpenCode · Локально')
+ tabs.forEach((b,i)=>b.textContent=ru?['Обзор','Сессии','История','Качество'][i]:labels[i])
+ $('#stamp').textContent=data?t('Updated ','Обновлено ')+time(data.at):''
+ if(!data)$('#message').textContent=t('Loading local records…','Загрузка данных…')
+}
+$('#lang').onclick=()=>{ru=!ru;try{localStorage.setItem('mrd-language',ru?'ru':'en')}catch{}translate();draw();if(!data)reload()}
+function action(box,text,fn){const b=add(box,'button',text,'action');b.onclick=fn;return b}
+function diagnostic(x){
+ if(x.ambiguous)return t('Overlapping requests. Wait for one response before retrying.','Запросы пересеклись. Дождитесь ответа перед повтором.')
+ if(!x.status)return t('No response recorded. Check the adapter and session.','Нет записи ответа. Проверьте адаптер и сессию.')
+ if(x.status===429)return t('Rate limited. Check quota and Retry-After before retrying.','Ограничение частоты. Проверьте квоту и срок повтора у провайдера.')
+ if([401,403].includes(x.status))return t('Access denied. Check sign-in and model access in OpenCode.','Нет доступа. Проверьте авторизацию и доступ к модели в OpenCode.')
+ if(x.status===408||x.status===504)return t('Timed out. Check connection and provider status.','Истекло время ожидания. Проверьте сеть и доступность сервиса.')
+ if(x.status>=500)return t('Provider error. Check service status before retrying.','Ошибка сервиса. Проверьте его состояние перед повтором.')
+ if(!rate(x.status))return t('Check the endpoint and model configuration.','Проверьте адрес сервиса и настройки модели.')
+ if(!x.model||x.model==='—')return t('Response received. Model identity unconfirmed.','Ответ получен. Модель не подтверждена.')
+ return ''
+}
+function setup(box,cfg){
+ const ok=cfg.adapter==='matched'
+ const message=ok?t('Adapter matches','Адаптер совпадает'):cfg.adapter==='different'?t('Adapter differs','Другая версия адаптера'):cfg.adapter==='unreadable'?t('Check permissions','Проверьте права'):t('Adapter not found','Адаптер не найден')
+ const row=add(box,'div','','line')
+ add(row,'h2',message,ok?'ok':'warn')
+ action(row,guide?t('Close','Закрыть'):t('Set up','Настроить'),()=>{guide=!guide;step=0;draw()})
+ add(box,'small',t('Terminals: ','Терминалы: ')+(data.terminals??0)+t(' · Agents: ',' · Агенты: ')+(data.agents??0))
+ const fresh=cfg.prices==='recent'
+ add(box,'p',fresh?t('Free routes at last check: ','Бесплатных маршрутов при проверке: ')+cfg.count:cfg.prices==='failed'?t('No verified prices. Stop before sending.','Тарифы не подтверждены. Не отправляйте запрос.'):t('Prices need checking. Run preflight.','Нужна проверка тарифов. Запустите preflight.'),fresh?'muted':'warn')
+ if(!guide)return
+ const steps=[
+ [t('Install or update','Установка или обновление'),t('Stop OpenCode. Run this in the release folder. Review the path and routing changes. Confirm with YES to create a backup and install.','Остановите OpenCode. В папке релиза выполните команду. Проверьте путь и изменение маршрутизации. YES создаст копию и установит адаптер.'),'node setup.mjs install '+t('--en','--ru')],
+ [t('Verify pricing','Проверка тарифов'),t('Run in the same environment. Stop on error. Refresh the panel after setup.','Запустите в том же окружении. При ошибке остановитесь. После настройки обновите панель.'),'node preflight.mjs'],
+ [t('Try a checked task','Проверяемая задача'),t('Restart OpenCode in Orca. Choose a verified free route. Sending uses quota. Expect 642 and a Quality entry.','Перезапустите OpenCode в Orca. Выберите проверенную бесплатную модель. Запрос расходует квоту. Ожидайте 642 и запись в «Качестве».'),t('Calculate 15% of 4280. Only number.','Вычисли 15% от 4280. Только число.')]]
+ const [title,body,cmd]=steps[step]
+ add(box,'h2',(step+1)+'/3 · '+title,'rule');add(box,'p',body);add(box,'code',cmd)
+ const controls=add(box,'div','','line')
+ if(step)action(controls,t('Back','Назад'),()=>{step--;draw()})
+ action(controls,step===2?t('Quality','Качество'):t('Next','Далее'),()=>{if(step===2){guide=false;choose(3)}else{step++;draw()}})
+ const d=add(box,'details');add(d,'summary',t('Roll back','Откатить'));add(d,'p',t('Stop OpenCode. Run from the same release folder.','Остановите OpenCode. Выполните из той же папки релиза.'));add(d,'code','node setup.mjs rollback '+t('--en','--ru'))
+}
+function card(x){
+ const s=section(),row=add(s,'div','','line'),e=x.events.at(-1)
+ add(row,'h2',terminalTitle(x.title));badge(row,x.status)
+ if(x.recorded)add(s,'small',t('Last response in this terminal','Последний ответ в терминале'))
+ add(s,'div',pretty(x.model),'model')
+ add(s,'div',[x.provider==='openrouter'?'OpenRouter':x.provider,time(x.time),price(e?.cost)].join(' · '),'muted')
+ const why=diagnostic(x)
+ if(why)add(s,'p',why,'warn')
+ if(e?.requested&&e.model&&e.requested!==e.model)add(s,'p',t('Requested: ','Запрошена: ')+pretty(e.requested),'warn')
+ if(x.events.length){const bottom=add(s,'div','','line rule');add(bottom,'small',t('Attempts: ','Попыток: ')+x.events.length);action(bottom,t('View history →','История →'),()=>historyFor(x))}
 }
 function draw(){
+ const open=[...main.querySelectorAll('details')].map(x=>x.open)
  main.replaceChildren();if(!data)return
  const list=[...data.tabs].sort((a,b)=>(b.time||0)-(a.time||0)),q=data.q
  const matches=x=>x.toLowerCase().includes(search.value.trim().toLowerCase())
  if(page===0){
-  const grid=add(main,'div','','grid'),events=list.map(t=>t.events.at(-1))
-  const known=events.length&&events.every(e=>Number.isFinite(e?.cost)&&e.cost>=0)
-  for(const [k,v] of [['Sessions',list.length],['HTTP 2xx',list.filter(t=>rate(t.status)).length],['Last costs',known?price(+events.reduce((s,e)=>s+e.cost,0).toFixed(8)):'—']]){
+  const cfg=data.setup||{},events=list.map(x=>x.events.at(-1)),known=events.length&&events.every(e=>Number.isFinite(e?.cost)&&e.cost>=0)
+  const grid=add(main,'div','','grid')
+  for(const [k,v] of [[t('Sessions','Сессии'),list.length],['HTTP 2xx',list.filter(x=>rate(x.status)).length],[t('Last costs','Расходы'),known?price(+events.reduce((s,e)=>s+e.cost,0).toFixed(8)):'—']]){
    const tile=add(grid,'div','','tile');add(tile,'small',k);add(tile,'strong',v)
   }
-  for(const a of data.alerts||[])if(!a.startsWith('Open Sessions')&&!a.startsWith('No OpenCode'))note(a)
-  if(!list.length){
-   const s=section(),cfg=data.setup||{}
-   add(s,'h2',cfg.results?'Verified results available':cfg.seen?'Local catalog found':cfg.installed?'Adapter file found':'Connect OpenCode')
-   if(data.status==='Workspace unavailable')add(s,'p','Workspace unavailable. Open a project in Orca.')
-   if(cfg.results){
-    add(s,'p','No live terminal match. Quality includes checked tasks across this profile.')
-    add(s,'button','View quality →','action').onclick=()=>choose(3)
-   }else{
-    if(!cfg.installed&&!cfg.seen)add(s,'p','1. Review adapter.mjs and its routing permissions in the README. Back up existing settings. Install it as model-route-doctor.js in the OpenCode plugins folder.')
-    add(s,'p',cfg.seen?'Choose a free OpenRouter model in OpenCode.':'Restart OpenCode in an Orca terminal. Select a verified free OpenRouter model.')
-    add(s,'code','Calculate 15% of 4280. Only number.')
-    add(s,'p','Send the example yourself. Expect 642. Check Quality for the verdict. A request uses provider quota.','muted')
-   }
+  if(data.status==='Workspace unavailable')note(t('Open an Orca workspace.','Откройте рабочую область Orca.'))
+  if(data.alerts?.some(a=>a.startsWith('Multiple')))note(t('Conflicting sessions hidden.','Сессии с неоднозначной привязкой скрыты.'))
+  if(data.alerts?.some(a=>a.startsWith('Observation')))note(t('Observation only. No spending protection.','Режим наблюдения без ограничения расходов.'))
+  if(!list.length||cfg.adapter!=='matched'||guide)setup(section(),cfg)
+  if(list.length){
+   add(main,'div',t('Latest responses','Последние ответы'),'kicker');list.slice(0,3).forEach(card)
+   if(list.length>3)action(main,t('All sessions →','Все сессии →'),()=>choose(1))
+   add(main,'p',t('Cost covers the latest attempt per session. HTTP success alone does not verify answers.','Расходы по последней попытке каждой сессии. HTTP 200 не подтверждает точность.'),'muted')
+   if(cfg.adapter==='matched'&&!guide)setup(section(),cfg)
+  }else{
+   note(cfg.results?t('No live match. Checked tasks remain in Quality.','Нет привязки к вкладке. Проверенные задачи доступны в «Качестве».'):t('Start OpenCode in an Orca terminal.','Запустите OpenCode в терминале Orca.'))
   }
-  else{add(main,'div','Latest responses','kicker');list.slice(0,3).forEach(card);if(list.length>3)add(main,'button','All sessions →','action').onclick=()=>choose(1);add(main,'p','Last costs sum the latest recorded attempt per session. HTTP success does not verify the answer.','muted')}
-  if(data.integration?.hasQuota){const s=section();add(s,'h2','OpenRouter · free requests left');const [v,n]=q.label.replace(/^[!~]/,'').split('/').map(Number);add(s,'div',v+' / '+n,'model');if(n>0){const p=add(s,'progress');p.max=n;p.value=v;p.setAttribute('aria-label','Remaining requests')}add(s,'small',(q.label.startsWith('~')?'Stale · ':'Updated · ')+q.at)}
-  const d=add(main,'details','','card');add(d,'summary','Profile usage');for(const l of data.usage||[])add(d,'p',l)
+  if(data.integration?.hasQuota){
+   const s=section();add(s,'h2',t('OpenRouter · free requests left','OpenRouter · осталось запросов'))
+   const [v,n]=q.label.replace(/^[!~]/,'').split('/').map(Number);add(s,'div',v+' / '+n,'model')
+   if(n>0){const p=add(s,'progress');p.max=n;p.value=v;p.setAttribute('aria-label',t('Remaining requests','Остаток запросов'))}
+   if(q.label.startsWith('!'))add(s,'p',t('Free quota is low','Квота почти исчерпана'),'warn')
+   add(s,'small',(q.label.startsWith('~')?t('Stale · ','Устарело · '):t('Updated · ','Обновлено · '))+(Number.isFinite(q.at)?new Date(q.at).toLocaleString(ru?'ru-RU':'en-US'):q.at))
+  }
+  const d=add(main,'details','','card');add(d,'summary',t('Profile usage','Расходы профиля'));for(const l of data.usage||[])add(d,'p',local(l))
  }else if(page===1){
-  add(main,'p','Sessions in this workspace, newest response first. Tab focus is unavailable.','muted')
-  list.filter(t=>matches([t.title,t.model,t.provider,pretty(t.model)].join(' '))).forEach(card)
-  if(!main.querySelector('section'))note('No matching sessions')
+  add(main,'p',t('Newest first. Focus not reported.','Сначала новые. Активная вкладка неизвестна.'),'muted')
+  list.filter(x=>matches([x.title,x.model,x.provider,pretty(x.model)].join(' '))).forEach(card)
+  if(!main.querySelector('section'))note(t('No matching sessions','Сессии не найдены'))
  }else if(page===2){
-  if(picked){const row=add(main,'div','','line');add(row,'h2',list.find(t=>t.key===picked)?.title||'Session ended');add(row,'button','All sessions','action').onclick=()=>{picked='';draw()}}
-  const entries=list.filter(t=>!picked||t.key===picked).flatMap(t=>t.events.map(e=>({...e,title:t.title}))).filter(e=>matches([e.title,e.model,e.provider,e.requested,pretty(e.model)].join(' '))).sort((a,b)=>b.timestamp-a.timestamp)
-  if(!entries.length)note('No matching attempts')
+  if(picked){const row=add(main,'div','','line');add(row,'h2',terminalTitle(list.find(x=>x.key===picked)?.title||t('Session ended','Сессия завершена')));action(row,t('All sessions','Все сессии'),()=>{picked='';draw()})}
+  const entries=list.filter(x=>!picked||x.key===picked).flatMap(x=>x.events.map(e=>({...e,title:x.title}))).filter(e=>matches([e.title,e.model,e.provider,e.requested,pretty(e.model)].join(' '))).sort((a,b)=>b.timestamp-a.timestamp)
+  if(!entries.length)note(t('No matching attempts','Попытки не найдены'))
   for(const e of entries.slice(0,100)){
-   const s=section(),r=add(s,'div','','line');add(r,'h2',e.title);badge(r,e.status)
-   add(s,'p','Requested','muted');add(s,'code',e.requested||'Unknown')
-   add(s,'p','Responded','muted');add(s,'code',e.ambiguous?'Uncertain':e.model||'No confirmed response')
-   if(e.reason&&e.reason!=='unknown')add(s,'p',e.reason)
+   const s=section(),r=add(s,'div','','line');add(r,'h2',terminalTitle(e.title));badge(r,e.status)
+   add(s,'p',t('Requested','Запрошена'),'muted');add(s,'code',e.requested||t('Unknown','Неизвестно'))
+   add(s,'p',t('Responded','Ответила'),'muted');add(s,'code',e.ambiguous?t('Uncertain','Неоднозначно'):e.model||t('No confirmed response','Нет подтверждения'))
+   if(e.reason&&e.reason!=='unknown')add(s,'p',local(e.reason))
+   if(diagnostic(e))add(s,'p',diagnostic(e),'warn')
    add(s,'div',time(e.timestamp)+' · '+price(e.cost),'rule')
   }
-  if(entries.length>100)note('Showing the latest 100 matches')
+  if(entries.length>100)note(t('Latest 100 matches','Последние 100 совпадений'))
  }else{
-  add(main,'h2','Verified tasks · 30 days');add(main,'p','Profile-wide checks. Score weighs accuracy, availability, speed and recency. Small samples are provisional.','muted')
-  if(!data.scores.length)note('No verified results yet. HTTP success alone does not establish accuracy.')
-  const help=add(main,'details');add(help,'summary','Which tasks count?');add(help,'p','Exact replies, arithmetic, percentages, inventory, totals and sorting with a known answer. Only confirmed zero-cost answers count. Open-ended work is not graded.');add(help,'code','Sum amounts: 25, 17, 8. Only number.')
-  for(const v of data.scores){const s=section(),[title,details]=v.split('|');add(s,'h2',title);add(s,'p',details||'','muted')}
+  add(main,'h2',t('Verified tasks · 30 days','Проверенные задачи · 30 дней'))
+  add(main,'p',t('Profile-wide. Scores weigh accuracy, availability, speed and recency. Small samples are provisional.','По всему профилю. Балл учитывает точность, доступность, скорость и давность. Малые выборки предварительны.'),'muted')
+  if(!data.scores.length)note(t('No verified results yet.','Проверенных результатов пока нет.'))
+  const help=add(main,'details');add(help,'summary',t('Which tasks count?','Какие задачи учитываются?'));add(help,'p',t('Zero-cost exact replies, arithmetic, percentages, inventory, totals and sorting. Open-ended work is not graded.','Бесплатные ответы с эталоном, арифметика, проценты, остатки, суммы и сортировка. Открытые задачи не оцениваются.'));add(help,'code',t('Sum amounts: 25, 17, 8. Only number.','Сумма платежей: 25, 17, 8. Только число.'))
+  for(const v of data.scores){const s=section(),[title,details]=v.split('|');add(s,'h2',local(title));add(s,'p',local(details||''),'muted')}
  }
+ main.querySelectorAll('details').forEach((d,i)=>d.open=!!open[i])
 }
+function terminalTitle(s){return ru?s.replace(/^Terminal · /,'Терминал · '):s}
+function local(s){
+ if(!ru)return s
+ const dict={'Free only':'Только бесплатные','Balanced':'Баланс','Quality':'Качество','Budget':'Бюджет','closed':'закрыт','reserved':'резерв','Math':'Расчёты','Data':'Данные','Code':'Код','Tools':'Инструменты','Text':'Текст','Media':'Медиа','Analysis':'Анализ','Research':'Исследования','Writing':'Письмо','Score':'Балл','correct':'верно','limited':'мало данных','Health unknown':'Нет данных о связи','Cooldown':'Пауза','Today':'Сегодня','Month':'Месяц','No cost records yet':'Пока нет расходов','restart OpenCode':'перезапустите OpenCode','Usage unavailable':'Расходы недоступны','check local ledger and settings':'проверьте журнал и настройки','Requested model changed':'Выбранная модель изменена','Fallback OpenRouter':'Резерв OpenRouter','exact cause unavailable':'причина неизвестна','Auto':'Авто','limited data':'мало данных','samples':'примеров','no samples':'нет примеров','unknown':'неизвестно','held':'резерв','total':'всего','priced responses':'ответов с ценой'}
+ for(const [a,b] of Object.entries(dict))s=s.replaceAll(a,b)
+ return s.replace(/(\d+)d\b/g,'$1 дн.').replace(/(\d+)s\b/g,'$1 с')
+}
+
 async function reload(force=false){
  if(busy)return;busy=true;$('#refresh').disabled=true
  try{
   const next=await window.orca.plugin.request('snapshot',{refresh:force})
   if(!Array.isArray(next?.tabs)||!Array.isArray(next.scores))throw Error()
-  const sig=JSON.stringify([next.scope,next.setup,next.tabs,next.alerts,next.q,next.usage,next.scores,next.status])
+  const sig=JSON.stringify([next.scope,next.terminals,next.agents,next.setup,next.tabs,next.alerts,next.q,next.usage,next.scores,next.status])
   if(scope!==next.scope){scope=next.scope;picked='';search.value=''}
-  data=next;$('#message').textContent='';$('#stamp').textContent='Updated '+time(next.at)
+  data=next;$('#message').textContent='';$('#stamp').textContent=t('Updated ','Обновлено ')+time(next.at)
   if(signature!==sig){signature=sig;draw()}
- }catch{data=null;signature='';picked='';main.replaceChildren();$('#stamp').textContent='';$('#message').textContent='Records unavailable. Refresh to retry.'}
+ }catch{data=null;signature='';picked='';main.replaceChildren();$('#stamp').textContent='';$('#message').textContent=t('Records unavailable. Refresh to retry.','Данные недоступны. Обновите панель.')}
  finally{busy=false;$('#refresh').disabled=false}
 }
-choose(0,false);search.oninput=draw;$('#refresh').onclick=()=>reload(true);let timer
+translate();choose(0,false);search.oninput=draw;$('#refresh').onclick=()=>reload(true);let timer
 function schedule(){
  clearTimeout(timer)
  timer=setTimeout(()=>{reload();schedule()},document.hidden?15000:5000)
