@@ -2,9 +2,17 @@
 
 See which model answered an OpenCode task, compare it with the requested model and check how often it got a verifiable answer right. Open **Models** in Orca's right sidebar. [По-русски](README.ru.md)
 
-**0.43.0-rc.3** · Orca 1.4.248+ · tested on Windows with OpenCode and OpenRouter. The panel uses local records. Installing the panel alone does not connect a provider.
+**0.43.0** · Orca 1.4.248+ · tested on Windows with OpenCode and OpenRouter. The panel uses local records. Installing the panel alone does not connect a provider.
 
-## Local release candidate 0.43.0-rc.3
+[Orca directory](https://orca.dev/plugins/4work40-art/model-route-doctor) · [Download 0.43.0](https://github.com/4work40-art/model-route-doctor/releases/tag/v0.43.0)
+
+## What changed in 0.43.0
+
+The panel now prepares terminal matches while a route is being resolved. It shows new results sooner and keeps quality calculations off the main view. Check payment totals or inventory calculations, compare recent outcomes by task, and see why a suggestion is unavailable. Suggestions depend on your own verified results.
+
+## Install or upgrade
+
+Run `orca plugin install 4work40-art/model-route-doctor --ref v0.43.0` and review permissions before approving. To connect OpenCode or upgrade its adapter, download the matching ZIP. The panel and adapter update separately. Restart OpenCode after updating the adapter. Existing processes can still use the previous version.
 
 Extract the archive and run commands in that folder. Use a separate Orca profile to avoid replacing your existing plugin. Open Models → Set up. For guided installation use node setup.mjs --en instead of copying the adapter manually. Stop OpenCode and check the displayed location before confirming. Backups remain under .mrd-backups in your OpenCode config. Keep them private. Use node setup.mjs rollback --en to restore the previous file or remove a first install. Local modifications block rollback. The panel never writes configuration.
 
@@ -14,7 +22,7 @@ Prices in the panel describe the last catalog check. Cached IDs are used only fo
 
 1. In a test profile run `orca plugin install .`. Review the requested access and repeat with the exact approval fingerprint Orca displays. An earlier build with this ID shares its settings and may be replaced.
 2. **Read the adapter notice below before connecting OpenCode.** Use the extracted release folder. Back up your OpenCode configuration. With OpenCode stopped, put adapter.mjs in the OpenCode config's plugins directory under the name model-route-doctor.js. The default is ~/.config/opencode/plugins. Use only one copy. To keep your existing routes untouched, use a separate OpenCode configuration.
-3. Run `node preflight.mjs` from this release in your OpenCode environment. If needed append the absolute path to the OpenCode executable. Stop on errors. This checks the installed file and OpenRouter catalog labels, not future prices. Start OpenCode in a new Orca terminal with your own OpenRouter account. Pick a currently free model, check its provider pricing and send `Calculate 15% of 4280. Only number.` Expect 642. This consumes quota. Never enter an API key into the panel.
+3. Run `node preflight.mjs` from this release in your OpenCode environment. If needed append the absolute path to the OpenCode executable. Stop on errors. This checks the installed file and verifies current zero prices against fresh OpenRouter data. Prices can change. Start OpenCode in a new Orca terminal with your own OpenRouter account. Pick a currently free model, check its provider pricing and send `Calculate 15% of 4280. Only number.` Expect 642. This consumes quota. Never enter an API key into the panel.
 4. Open Models → Quality. Look for a Math result. Sessions shows matched terminals in the current workspace. History compares requested and responding IDs. If the SDK does not identify a live session, a recent terminal record may be shown with a label. It expires after a day. Closing a terminal does not erase profile-wide quality results.
 
 ## What counts
