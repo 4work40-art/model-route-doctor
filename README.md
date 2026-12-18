@@ -2,13 +2,13 @@
 
 See which model answered an OpenCode task, compare it with the requested model and check how often it got a verifiable answer right. Open **Models** in Orca's right sidebar. [По-русски](README.ru.md)
 
-**0.42.0-rc.1** · Orca 1.4.248+ · tested on Windows with OpenCode and OpenRouter. The panel uses local records. Installing the panel alone does not connect a provider.
+**0.43.0-rc.1** · Orca 1.4.248+ · tested on Windows with OpenCode and OpenRouter. The panel uses local records. Installing the panel alone does not connect a provider.
 
-## Local release candidate 0.42.0-rc.1
+## Local release candidate 0.43.0-rc.1
 
 Extract the archive and run commands in that folder. Use a separate Orca profile to avoid replacing your existing plugin. Open Models → Set up. For guided installation use node setup.mjs --en instead of copying the adapter manually. Stop OpenCode and check the displayed location before confirming. Backups remain under .mrd-backups in your OpenCode config. Keep them private. Use node setup.mjs rollback --en to restore the previous file or remove a first install. Local modifications block rollback. The panel never writes configuration.
 
-Prices in the panel describe the last catalog check. Cached IDs are used only for display during startup. The adapter checks requests independently. Run node preflight.mjs before use. No billing change is required. The code and tool outcome helpers are experimental offline fixtures and do not execute model output. Run node verify42.mjs for their checks and setup tests.
+Prices in the panel describe the last catalog check. Cached IDs are used only for display during startup. The adapter checks requests independently. Run node preflight.mjs before use. No billing change is required. Code and tool checks require a trusted local runner. Run node verify42.mjs for their checks and setup tests.
 
 ## First run
 
@@ -34,3 +34,9 @@ Local files under ~/.model-route-doctor may include hashes of identifiers, times
 If no result appears, verify the profile, plugin filename, provider, exact wording and reported cost. Check for a 429 and wait for the provider reset. Stop OpenCode, remove only the adapter you installed, restore your backup, restart OpenCode and uninstall the panel in Orca. Local history survives uninstall. Delete only the dedicated profile if you want to erase its records.
 
 Run `node checks.mjs`, `orca plugin validate .` and `orca plugin test .` from the tagged source. Report issues without transcripts, credentials or session IDs. MIT license.
+
+## Quality and local receipts
+
+Choose a task in Quality. Suggestions require five recent checks, 60% accuracy, current free prices and successful recent health. A drop of at least 40 percentage points across two consecutive sets of five suppresses suggestions. Costs and time saved are estimates based on your inputs and successful checks, up to 100 per model and category. The report includes only aggregate counts and fixed choices. Copy and share manually. Feedback selection stays local where storage is available.
+
+Pipe JSON from your trusted test runner to node record.mjs on stdin. Never trust a model's own verdict. Use sessionKey (64 hex characters from the adapter record filename), timestamp, model, ms, clientCost 0, boundary PASS, completed true. For kind code supply total, passed, skipped 0 and exit. For kind tools supply calls 1, tool read, authorized true, expectedHash and observedHash (SHA-256). One receipt per response. Only direct zero-cost OpenRouter responses qualify. The local runner is a trust boundary. The plugin does not execute generated code or grant tools. Run node verify43.mjs for regression checks.

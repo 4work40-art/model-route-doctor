@@ -20,6 +20,8 @@ test('SDK status, workspace filter, ambiguity, cleanup',async()=>{
   host.respond('workspace.readContext',{branch:'main',displayName:'Beta',workspaceId:'beta',terminals:[]})
   await worker.emit('workspace.changed',{context:null})
   assert.equal((await read()).tabs.length,0)
+  await new Promise(resolve=>setTimeout(resolve,30))
+  assert(worker.posts.some(p=>p.event==='recordsChanged'&&Number.isInteger(p.payload.revision)))
   assert(host.callsOf('statusBar.update').length)
   assert.deepEqual(worker.refusals,[])
  }finally{await worker.deactivate()}

@@ -60,6 +60,43 @@ function grade27(rows,availability,now=Date.now()){
  const score=.7*v.lower+.15*reliability+.1*speed+.05*Math.exp(-age/1209600000)
  return {...v,score,availability,age:Math.floor(age/86400000),paused:match?.[1]==='Cooldown'}
 }
+let adviceCache,adviceAt=0
+function insights(){
+ if(adviceCache&&adviceCache.rows===cachedChecks&&Date.now()>=adviceAt&&Date.now()-adviceAt<1000)return adviceCache.value
+ adviceAt=Date.now()
+ const value=computeInsights()
+ adviceCache={rows:cachedChecks,value}
+ return value
+}
+function computeInsights(){
+ const now=Date.now(), groups=new Map(),catalog=new Set(), health=new Map()
+ try{
+  const p=JSON.parse(readFileSync(join(directory37,'prices42.json'),'utf8'))
+  if(Number.isSafeInteger(p.at)&&p.at<=now&&now-p.at<=300000&&Array.isArray(p.free))for(const id of p.free)catalog.add(id)
+ }catch{}
+ for(const x of cachedChecks){
+  if(x.at>now||now-x.at>=2592000000)continue
+  const key=x.kind+'|'+x.model
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(x)
+ }
+ return [...groups.values()].map(rows=>{
+  const {model,kind}=rows[0]
+  if(!health.has(model)){
+   let ready=false
+   try{const h=JSON.parse(readFileSync(join(directory37,'health-'+digest(model)+'.json'),'utf8'))
+    ready=h.id===model&&Number.isSafeInteger(h.at)&&h.at<=now&&now-h.at<=86400000&&h.status===200&&h.until<=now&&catalog.has(model)
+   }catch{}
+   health.set(model,ready)
+  }
+  rows.sort((a,b)=>b.at-a.at)
+  const recent=rows.slice(0,5),prior=rows.slice(5,10)
+  const hits=a=>a.filter(x=>x.ok).length
+  const drop=prior.length===5&&hits(prior)-hits(recent)>=2
+  const g=grade27(rows,availability23(model),now)
+  return {kind,model,n:g.n,hits:g.hits,ms:Math.round(g.ms),successMs:rows.slice(0,100).reduce((n,x)=>n+(x.ok?x.ms:0),0),score:g.score,drop,ready:health.get(model)&&g.trusted&&!drop&&g.hits/g.n>=.6}
+ }).sort((a,b)=>b.score-a.score||b.n-a.n||a.model.localeCompare(b.model))
+}
 function scores(){refresh14(resolve(directory37));if(scoreCache&&Date.now()-scoreAt<30000)return scoreCache;scoreAt=Date.now()
  try{
  const rows=cachedChecks
@@ -147,7 +184,7 @@ function usage28(){
 }
 let generation14=0,reading14=false
 function invalidate14(){
- generation14++;cacheTime=0;scoreAt=0;
+ generation14++;cacheTime=0;scoreAt=0;adviceCache=null;
 }
 let pending14
 function refresh14(dir){
@@ -172,7 +209,7 @@ async function load14(dir){
    }catch{}
   }
   if(closed||epoch!==generation14)return
-  cachedChecks=eligible(items);cachedHealth=health;cacheTime=Date.now();scoreAt=0;scoreCache=null;
+  cachedChecks=eligible(items.filter(x=>x&&(!['code','tools'].includes(x.kind)||(x.source==='runner'&&x.verified===true&&x.boundary==='PASS'))));cachedHealth=health;cacheTime=Date.now();scoreAt=0;scoreCache=null;
   
  }catch{if(epoch===generation14)cacheTime=Date.now()}
  finally{reading14=false;}
@@ -183,7 +220,8 @@ function threshold(){
 }
 function quotaLabel(){
  try{
- const q=JSON.parse(fs.readFileSync(resolve(directory37,'daily.json'),'utf8'))
+ const q=liveFile('daily.json')
+ if(!q)return {label:'—/—',at:'no data'}
  const age=Date.now()-q.at
  if([q.remaining,q.limit,q.at].every(Number.isSafeInteger)&&age>=0&&q.limit>0&&q.remaining>=0&&q.remaining<=q.limit&&age<86400000&&new Date(q.at).toISOString().slice(0,10)===new Date().toISOString().slice(0,10))
  return {hint:age>120000?"Stale forecast":q.hint,label:(age>120000?'~':q.remaining<=q.limit*threshold()/100?'!':'')+q.remaining+'/'+q.limit,at:q.at}
@@ -191,9 +229,19 @@ function quotaLabel(){
  return {label:'—/—',at:'no data'}
 }
 
-let closed=false, revision=0, pending, last='', timer
+let published=0, closed=false, revision=0, pending, last='', timer
 const empty=()=>({tabs:[],alerts:[],status:'Waiting',q:{label:'—/—'},integration:{providers:[]}})
 let current=empty()
+const recentFiles=new Map()
+function liveFile(name){
+ const now=Date.now(),prev=recentFiles.get(name)
+ if(prev&&now>=prev.at&&now-prev.at<1000)return prev.value
+ let value=null
+ try{value=JSON.parse(readFileSync(join(directory37,name),'utf8'))}catch{}
+ if(recentFiles.size>=128)recentFiles.clear()
+ recentFiles.set(name,{at:now,value})
+ return value
+}
 async function collect(){
  const context=await orca.host.call('workspace.readContext',{})
  if(!context?.workspaceId)return empty()
@@ -207,17 +255,17 @@ async function collect(){
  for(const t of context.terminals){
   if(byTerminal.has(t.id)||!/^term_[a-z0-9-]{8,100}$/i.test(t.id))continue
   try{
-   const link=JSON.parse(readFileSync(join(directory37,'terminal-'+digest(t.id)+'.json'),'utf8'))
-   if(!/^[a-f0-9]{64}$/.test(link.key)||!Number.isSafeInteger(link.timestamp)||link.timestamp>Date.now()||Date.now()-link.timestamp>86400000)continue
-   const record=JSON.parse(readFileSync(join(directory37,link.key+'.json'),'utf8'))
-   if(record.timestamp!==link.timestamp||record.ambiguous)continue
+   const link=liveFile('terminal-'+digest(t.id)+'.json')
+   if(!link||!/^[a-f0-9]{64}$/.test(link.key)||!Number.isSafeInteger(link.timestamp)||link.timestamp>Date.now()||Date.now()-link.timestamp>86400000)continue
+   const record=liveFile(link.key+'.json')
+   if(!record||record.timestamp!==link.timestamp||record.ambiguous)continue
    byTerminal.set(t.id,{terminalId:t.id,title:(!t.title||/[\\/]/.test(t.title)?'Terminal':t.title.slice(0,64))+' · '+t.id.slice(-6),localRecord:record,localKey:link.key})
   }catch{}
  }
  const tabs=[]
  for(const a of byTerminal.values()){
   if(!a)continue
-  const d=a.localRecord||read(a.sessionId)
+  const d=a.localRecord||liveFile(digest(a.sessionId)+'.json')
   const id=typeof d?.model==='string'&&/^[a-z0-9._-]+\/[a-z0-9._:/-]{1,160}$/i.test(d.model)&&Number.isFinite(d.timestamp)&&!d.ambiguous?d.model:'—'
   const events=Array.isArray(d?.history)?d.history.slice(-20).filter(Boolean).map(({timestamp,requested,model,status,reason,cost,mode,provider,ambiguous})=>({timestamp,requested,model,status,reason,cost,mode,provider,ambiguous})):[]
   tabs.push({recorded:!!a.localRecord,key:digest(JSON.stringify([context.workspaceId,a.terminalId,a.localKey||a.sessionId])),ambiguous:!!d?.ambiguous,title:String(a.title||'OpenCode').slice(0,80),model:id,time:d?.timestamp,status:d?.status,provider:String(d?.provider||'Unknown'),events})
@@ -238,7 +286,7 @@ async function drain(){
   try{frame=await collect()}catch{frame={...empty(),status:'Workspace unavailable'}}
   if(closed)return
   if(ticket!==revision)continue
-  current=frame
+  published=ticket;current=frame
   const only=frame.tabs.length===1?frame.tabs[0]:null
   const text=(only?.model&&only.model!=='—'?pretty(only.model):frame.tabs.length?frame.status:'Models').slice(0,32)
   const tooltip=[frame.status,only?.model,only?.status?'HTTP '+only.status:'',frame.integration.hasQuota?'OpenRouter · '+frame.q.label:'','Refresh · see Models panel'].filter(Boolean).join('\n').slice(0,256)
@@ -253,18 +301,35 @@ function refresh(){
  return pending
 }
 function changed(){
- revision++;current=empty();clearTimeout(timer)
- if(!closed)timer=setTimeout(refresh,40)
+ if(closed)return
+ revision++;current=empty()
+ if(!timer)timer=setTimeout(()=>{
+  timer=null
+  if(closed)return
+  void refresh()
+  try{orca.panels.post?.('recordsChanged',{revision})?.catch?.(()=>{})}catch{}
+ },0)
 }
 orca.commands.register('models.open',async()=>{invalidate14();cache28=null;await refresh()})
 orca.panels.handle('snapshot',async input=>{
- if(input?.refresh){invalidate14();cache28=null}
+ if(!input?.refresh&&input?.since===revision&&published===revision&&!pending)return {unchanged:true}
+ if(input?.refresh){recentFiles.clear();invalidate14();cache28=null}
  await Promise.all([refresh(),refresh14(directory37)])
- return JSON.parse(JSON.stringify({...current,setup:setupState(input?.refresh),scores:scores(),usage:usage28().lines,at:Date.now()}))
+ return JSON.parse(JSON.stringify({...current,revision:published,insights:insights(),setup:setupState(input?.refresh),scores:scores(),usage:usage28().lines,at:Date.now()}))
 })
 const subs=['workspace.changed','agent.status.changed'].map(n=>orca.events.on(n,changed))
+let watcher
+try{
+ watcher=fs.watch(directory37,{persistent:false},(_event,name)=>{
+  if(closed||!name||!name.endsWith('.json'))return
+  recentFiles.delete(name);cache28=null
+  if(/^(health-|verified-|prices42|ratings|daily|usage)/.test(name)){invalidate14();setupAt=0;changed()}
+  if(/^(terminal-)?[a-f0-9]{64}\.json$/.test(name))changed()
+ })
+ watcher.on('error',()=>watcher.close())
+}catch{}
 const interval=setInterval(refresh,5000)
 void refresh()
-interval.unref?.();stop39=()=>{closed=true;clearTimeout(timer);clearInterval(interval);for(const s of subs)s?.dispose?.()}
+interval.unref?.();stop39=()=>{closed=true;watcher?.close();clearTimeout(timer);clearInterval(interval);for(const s of subs)s?.dispose?.()}
  return stop39
 }

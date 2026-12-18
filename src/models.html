@@ -13,7 +13,8 @@ nav{display:grid;grid-template-columns:repeat(4,1fr);margin:16px 0;border-bottom
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.tile,.card{border:1px solid var(--rule);border-radius:12px;background:var(--card);padding:13px}.tile strong{display:block;font-size:22px;letter-spacing:-.6px}.card{margin:9px 0}.card p,.card .muted{margin-top:5px}.kicker{margin:19px 0 7px;color:var(--sub);font-size:11px;letter-spacing:1.1px;text-transform:uppercase;font-weight:650}.ok{color:var(--ok)}.warn{color:var(--warn)}.badge{font-size:12px;font-weight:600}.model{font-size:16px;font-weight:650;margin:6px 0 2px}.action{color:var(--accent);border:0;background:var(--soft);font-weight:600;font-size:12px}.note{padding:10px 12px;border-left:3px solid var(--accent);background:var(--soft);margin:10px 0;border-radius:4px 9px 9px 4px}.rule{border-top:1px solid var(--rule);padding-top:10px;margin-top:12px}footer{margin-top:18px;border-top:1px solid var(--rule);padding-top:10px}progress{width:100%;accent-color:var(--accent)}[hidden]{display:none!important}summary{cursor:pointer;color:var(--accent);margin-top:8px}code{font-size:12px;white-space:normal}
 @media(max-width:380px){body{padding:10px}.tile{padding:9px 7px}.tile strong{font-size:18px}.tile small,nav button{font-size:11px}h1{font-size:14px}.brand{gap:5px}}
 @media(max-width:295px){nav{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
-header button{padding:4px 8px;min-width:32px}header .line{gap:4px}.ok{color:var(--ok)}.card code{display:block;padding:8px;background:var(--bg);border-radius:6px}summary{cursor:pointer}nav button{font-size:12px}nav [aria-selected=true]{background:var(--soft);border-radius:6px 6px 0 0}.grid{margin-bottom:12px}.tile strong{letter-spacing:-.4px} @media(max-width:360px){nav button{font-size:11px}header h1{font-size:13px}} </style></head><body>
+header button{padding:4px 8px;min-width:32px}header .line{gap:4px}.ok{color:var(--ok)}.card code{display:block;padding:8px;background:var(--bg);border-radius:6px}summary{cursor:pointer}nav button{font-size:12px}nav [aria-selected=true]{background:var(--soft);border-radius:6px 6px 0 0}.grid{margin-bottom:12px}.tile strong{letter-spacing:-.4px} @media(max-width:360px){nav button{font-size:11px}header h1{font-size:13px}} select,textarea,label input{display:block;width:100%;max-width:100%;background:var(--card);color:inherit;border:1px solid var(--rule);border-radius:6px;padding:6px;margin:5px 0;font:inherit}details{margin:10px 0}summary{cursor:pointer}textarea{resize:vertical}
+</style></head><body>
 <header><div class="brand"><svg aria-hidden="true" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="1" y="1" width="24" height="24" rx="7"/><path d="M4 14h5l3-8 3 14 3-8 2 2h3"/></svg><h1>Model Route Doctor</h1></div><div class="line"><button id="lang">RU</button><button id="refresh">↻</button></div></header>
 <nav role="tablist" aria-label="Model records"></nav>
 <div id="message" role="status" aria-atomic="true">Loading local records…</div>
@@ -25,7 +26,7 @@ header button{padding:4px 8px;min-width:32px}header .line{gap:4px}.ok{color:var(
 const $=s=>document.querySelector(s),main=$('main'),search=$('#search'),tabs=[],labels=['Overview','Sessions','History','Quality']
 let page=0,data,signature='',busy=false,scope='',picked=''
 function add(parent,tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e}
-function time(t){return Number.isFinite(t)?new Date(t).toLocaleTimeString('en-GB'):t('No timestamp','Нет времени')}
+function time(stamp){return Number.isFinite(stamp)?new Date(stamp).toLocaleTimeString('en-GB'):t('No timestamp','Нет времени')}
 function price(v){return Number.isFinite(v)&&v>=0?'$'+v:t('Cost unknown','Цена неизвестна')}
 function pretty(v){return !v||v==='—'?t('No confirmed response','Нет подтверждения'):v.split('/').pop().replace(':free','').replace('nemotron-3-nano-omni-30b-a3b-reasoning','Nemotron Nano Omni').replace('nemotron-3-ultra-550b-a55b','Nemotron Ultra').replace('nemotron-3.5-lightning','Nemotron Lightning').replace('nemotron-3.5-super-vl','Nemotron Super VL')}
 function rate(v){return v>=200&&v<300}
@@ -96,6 +97,55 @@ function card(x){
  if(e?.requested&&e.model&&e.requested!==e.model)add(s,'p',t('Requested: ','Запрошена: ')+pretty(e.requested),'warn')
  if(x.events.length){const bottom=add(s,'div','','line rule');add(bottom,'small',t('Attempts: ','Попыток: ')+x.events.length);action(bottom,t('View history →','История →'),()=>historyFor(x))}
 }
+let category='code',values=['1000','500','','',''],feedback='accuracy'
+function advice(){
+ const rows=data.insights||[],box=section()
+ add(box,'h2',t('Before you start','Перед запуском'))
+ const types={code:t('Code','Код'),tools:t('Tools','Инструменты'),math:t('Math','Расчёты'),data:t('Data','Данные'),text:t('Text','Текст'),analysis:t('Analysis','Анализ'),writing:t('Writing','Письмо'),media:t('Media','Медиа'),research:t('Research','Исследования')}
+ const select=add(box,'select');select.setAttribute('aria-label',t('Task type','Тип задачи'))
+ for(const [v,l] of Object.entries(types))add(select,'option',l).value=v
+ select.value=category
+ const output=add(box,'div')
+ function render(){
+  output.replaceChildren()
+  const group=rows.filter(x=>x.kind===category),best=group.find(x=>x.ready)
+  add(output,'p',best?t('Suggested · ','Рекомендация · ')+pretty(best.model):t('No qualified route','Нет подтверждённого маршрута'),best?'ok':'warn')
+  if(best)add(output,'code',best.model)
+  add(output,'p',t('Requires 5 checks, ≥60% correct, fresh free pricing and recent HTTP success. No automatic switch.','Нужно 5 проверок, ≥60% верных, свежий нулевой тариф и успешная связь. Без автопереключения.'),'muted')
+  for(const r of group)add(output,'p',pretty(r.model)+' · '+r.hits+'/'+r.n+' · '+r.ms+' '+t('ms','мс')+(r.drop?t(' · Accuracy fell ≥40 pp over the last 5 vs previous 5',' · Точность упала ≥40 п.п. за 5 задач к предыдущим 5'):''),r.drop?'warn':'')
+ }
+ select.onchange=()=>{category=select.value;render()};render()
+ const calc=add(box,'details');add(calc,'summary',t('Compare costs and time','Сравнить расходы и время'))
+ add(calc,'p',t('Enter a paid alternative. Estimate for one comparable task, excluding extras.','Укажите платную альтернативу. Оценка одной сопоставимой задачи без доплат.'),'muted')
+ const fields=[t('Input tokens','Входные токены'),t('Output tokens','Выходные токены'),t('Input $/1M','Вход $/млн'),t('Output $/1M','Выход $/млн'),t('Baseline seconds','Время альтернативы, с')].map((l,i)=>{
+  const label=add(calc,'label',l),f=add(label,'input');f.type='number';f.min='0';f.step=i<2?'1':'any';f.value=values[i];f.oninput=()=>{values[i]=f.value;estimate()};return f
+ })
+ const result=add(calc,'p'),total=add(calc,'p','','muted');result.setAttribute('aria-live','polite')
+ function estimate(){
+  const [a,b,c,d,e]=fields.map(f=>f.validity.valid&&f.value!==''?f.valueAsNumber:NaN)
+  const usd=(a*c+b*d)/1e6, best=rows.find(r=>r.kind===category&&r.ready)
+  const history=rows.filter(r=>r.kind===category&&r.hits>0&&Number.isFinite(r.successMs))
+  const count=history.reduce((n,r)=>n+r.hits,0),elapsed=history.reduce((n,r)=>n+r.successMs,0)/1000
+  total.textContent=count&&Number.isFinite(usd*count)&&Number.isFinite(e*count)?t('Estimated savings for ','Оценка экономии за ')+count+t(' successful checks at these rates: ',' успешных проверок при этих ставках: ')+'$'+(usd*count).toFixed(6)+' · '+(count*e-elapsed).toFixed(1)+t(' s. Assumes equal volume per task.',' с. Объём на задачу принят одинаковым.'):''
+  result.textContent=(Number.isFinite(usd)?t('Paid estimate ','Оценка платного маршрута ')+'$'+usd.toFixed(6):t('Enter token counts and rates','Введите объёмы и ставки'))+(best?t(' · Free $0',' · Бесплатный $0')+(Number.isFinite(e)?t(' · Seconds saved vs median: ',' · Экономия к медиане, с: ')+(e-best.ms/1000).toFixed(1):''):'')
+ }
+ select.addEventListener('change',estimate);estimate()
+ const report=add(box,'details');add(report,'summary',t('Diagnostics & feedback','Диагностика и отзыв'))
+ const pick=add(report,'select');pick.setAttribute('aria-label',t('Feedback','Отзыв'))
+ for(const [key,label] of [['accuracy',t('Wrong recommendation','Ошибка рекомендации')],['delay',t('Slow update','Задержка')],['setup',t('Setup issue','Проблема настройки')],['helpful',t('Helpful','Полезно')]])add(pick,'option',label).value=key
+ try{feedback=localStorage.getItem('mrd-feedback43')||feedback}catch{}
+ pick.value=feedback
+ if(!pick.value)pick.value='accuracy'
+ const preview=add(report,'textarea');preview.readOnly=true;preview.rows=6;preview.setAttribute('aria-label',t('Anonymous report','Обезличенный отчёт'))
+ function update(){
+  feedback=pick.value
+  const adapter=data.setup?.adapter
+  preview.value=JSON.stringify({version:'0.43.0-rc.1',feedback,task:category,adapter:['matched','missing','different'].includes(adapter)?adapter:'unknown',sessions:data.tabs.length,errors:data.tabs.filter(x=>x.status>=400).length,checks:rows.reduce((n,x)=>n+x.n,0)},null,2)
+ }
+ pick.onchange=()=>{update();try{localStorage.setItem('mrd-feedback43',feedback)}catch{}};select.addEventListener('change',update);update()
+ const msg=add(report,'p',t('Local only. Share manually in a GitHub issue.','Только локально. Отправьте вручную через GitHub Issues.'),'muted');msg.setAttribute('role','status')
+ action(report,t('Copy report','Скопировать отчёт'),async()=>{try{await navigator.clipboard.writeText(preview.value);msg.textContent=t('Copied','Скопировано')}catch{preview.select();msg.textContent=t('Press Ctrl+C','Нажмите Ctrl+C')}})
+}
 function draw(){
  const open=[...main.querySelectorAll('details')].map(x=>x.open)
  main.replaceChildren();if(!data)return
@@ -147,8 +197,9 @@ function draw(){
  }else{
   add(main,'h2',t('Verified tasks · 30 days','Проверенные задачи · 30 дней'))
   add(main,'p',t('Profile-wide. Scores weigh accuracy, availability, speed and recency. Small samples are provisional.','По всему профилю. Балл учитывает точность, доступность, скорость и давность. Малые выборки предварительны.'),'muted')
+  advice()
   if(!data.scores.length)note(t('No verified results yet.','Проверенных результатов пока нет.'))
-  const help=add(main,'details');add(help,'summary',t('Which tasks count?','Какие задачи учитываются?'));add(help,'p',t('Zero-cost exact replies, arithmetic, percentages, inventory, totals and sorting. Open-ended work is not graded.','Бесплатные ответы с эталоном, арифметика, проценты, остатки, суммы и сортировка. Открытые задачи не оцениваются.'));add(help,'code',t('Sum amounts: 25, 17, 8. Only number.','Сумма платежей: 25, 17, 8. Только число.'))
+  const help=add(main,'details');add(help,'summary',t('Which tasks count?','Какие задачи учитываются?'));add(help,'p',t('Local test and read receipts from a trusted runner. Zero-cost exact replies, arithmetic, percentages, inventory, totals and sorting. Open-ended work is not graded.','Локальные отчёты доверенного исполнителя о тестах и чтении. Бесплатные ответы с эталоном, арифметика, проценты, остатки, суммы и сортировка. Открытые задачи не оцениваются.'));add(help,'code',t('Sum amounts: 25, 17, 8. Only number.','Сумма платежей: 25, 17, 8. Только число.'))
   for(const v of data.scores){const s=section(),[title,details]=v.split('|');add(s,'h2',local(title));add(s,'p',local(details||''),'muted')}
  }
  main.querySelectorAll('details').forEach((d,i)=>d.open=!!open[i])
@@ -161,27 +212,35 @@ function local(s){
  return s.replace(/(\d+)d\b/g,'$1 дн.').replace(/(\d+)s\b/g,'$1 с')
 }
 
+let lastFull=0,queued=false,push=false
 async function reload(force=false){
- if(busy)return;busy=true;$('#refresh').disabled=true
+ if(busy){queued=true;return}busy=true;if(force)$('#refresh').disabled=true
  try{
-  const next=await window.orca.plugin.request('snapshot',{refresh:force})
+  const fast=!force&&data&&performance.now()-lastFull<1000
+  const next=await window.orca.plugin.request('snapshot',fast?{since:data.revision}:{refresh:force})
+  if(next?.unchanged&&fast)return
+  lastFull=performance.now()
   if(!Array.isArray(next?.tabs)||!Array.isArray(next.scores))throw Error()
-  const sig=JSON.stringify([next.scope,next.terminals,next.agents,next.setup,next.tabs,next.alerts,next.q,next.usage,next.scores,next.status])
-  if(scope!==next.scope){scope=next.scope;picked='';search.value=''}
+  const sig=JSON.stringify([next.scope,next.terminals,next.agents,next.setup,next.tabs,next.alerts,next.q,next.usage,next.insights,next.scores,next.status])
+  const moved=scope!==next.scope;if(moved){scope=next.scope;picked='';search.value=''}
   data=next;$('#message').textContent='';$('#stamp').textContent=t('Updated ','Обновлено ')+time(next.at)
-  if(signature!==sig){signature=sig;draw()}
+  if(signature!==sig&&!(!moved&&page===3&&main.contains(document.activeElement)&&document.activeElement.matches("input,select,textarea"))){signature=sig;draw()}
  }catch{data=null;signature='';picked='';main.replaceChildren();$('#stamp').textContent='';$('#message').textContent=t('Records unavailable. Refresh to retry.','Данные недоступны. Обновите панель.')}
- finally{busy=false;$('#refresh').disabled=false}
+ finally{busy=false;$('#refresh').disabled=false;if(queued){queued=false;queueMicrotask(()=>reload())}}
 }
 translate();choose(0,false);search.oninput=draw;$('#refresh').onclick=()=>reload(true);let timer
 function schedule(){
  clearTimeout(timer)
- timer=setTimeout(()=>{reload();schedule()},document.hidden?15000:5000)
+ timer=setTimeout(()=>{reload();schedule()},document.hidden?15000:push?2000:500)
 }
 function resume(){if(!document.hidden)reload();schedule()}
 document.addEventListener('visibilitychange',resume)
 window.addEventListener('pageshow',resume)
 window.addEventListener('focus',resume)
 window.addEventListener('pagehide',()=>clearTimeout(timer))
+try{if(typeof window.orca.plugin.on==='function'){
+ window.orca.plugin.on('recordsChanged',()=>{if(!document.hidden)reload()})
+ push=true
+}}catch{}
 reload();schedule()
 </script></body></html>
