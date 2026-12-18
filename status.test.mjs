@@ -22,6 +22,8 @@ test('SDK status, workspace filter, ambiguity, cleanup',async()=>{
   assert.equal((await read()).tabs.length,0)
   await new Promise(resolve=>setTimeout(resolve,30))
   assert(worker.posts.some(p=>p.event==='recordsChanged'&&Number.isInteger(p.payload.revision)))
+  assert(worker.posts.some(p=>p.event==='recordsChanged'&&p.payload.frame?.tabs?.length===0))
+  assert(!JSON.stringify(worker.posts).includes(a.sessionId))
   assert(host.callsOf('statusBar.update').length)
   assert.deepEqual(worker.refusals,[])
  }finally{await worker.deactivate()}

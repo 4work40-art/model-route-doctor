@@ -2,9 +2,9 @@
 
 See which model answered an OpenCode task, compare it with the requested model and check how often it got a verifiable answer right. Open **Models** in Orca's right sidebar. [По-русски](README.ru.md)
 
-**0.43.0-rc.1** · Orca 1.4.248+ · tested on Windows with OpenCode and OpenRouter. The panel uses local records. Installing the panel alone does not connect a provider.
+**0.43.0-rc.2** · Orca 1.4.248+ · tested on Windows with OpenCode and OpenRouter. The panel uses local records. Installing the panel alone does not connect a provider.
 
-## Local release candidate 0.43.0-rc.1
+## Local release candidate 0.43.0-rc.2
 
 Extract the archive and run commands in that folder. Use a separate Orca profile to avoid replacing your existing plugin. Open Models → Set up. For guided installation use node setup.mjs --en instead of copying the adapter manually. Stop OpenCode and check the displayed location before confirming. Backups remain under .mrd-backups in your OpenCode config. Keep them private. Use node setup.mjs rollback --en to restore the previous file or remove a first install. Local modifications block rollback. The panel never writes configuration.
 

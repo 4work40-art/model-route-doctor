@@ -10,7 +10,7 @@ function check(){
  if(!lstatSync(file).isFile()||!readFileSync(file).equals(readFileSync(new URL('./adapter.mjs',import.meta.url))))throw Error('Install the adapter from this release in the active OpenCode config.')
  const exe=process.argv[2]|| (process.platform==='win32'?'opencode.exe':'opencode')
  if(process.argv[2]&&!isAbsolute(exe))throw Error('Supply an absolute path to the OpenCode executable.')
- const result=spawnSync(exe,['models','--standalone'],{encoding:'utf8',timeout:45000,windowsHide:true,shell:false})
+ const result=spawnSync(exe,['models','--standalone'],{env:{...process.env,MRD_PREFLIGHT_FRESH:'1'},encoding:'utf8',timeout:45000,windowsHide:true,shell:false})
  if(result.status!==0)throw Error('OpenCode catalog unavailable. Check the executable and account.')
  const routes=result.stdout.split(/\r?\n/).map(x=>x.trim()).filter(x=>x.startsWith('openrouter/'))
  if(!routes.length||routes.some(x=>!/^openrouter\/[\w.-]+\/[\w.-]+:free$/.test(x)&&x!=='openrouter/openrouter/free'))throw Error('Missing or mixed OpenRouter catalog. Stop before sending any task.')

@@ -97,7 +97,7 @@ function computeInsights(){
   return {kind,model,n:g.n,hits:g.hits,ms:Math.round(g.ms),successMs:rows.slice(0,100).reduce((n,x)=>n+(x.ok?x.ms:0),0),score:g.score,drop,ready:health.get(model)&&g.trusted&&!drop&&g.hits/g.n>=.6}
  }).sort((a,b)=>b.score-a.score||b.n-a.n||a.model.localeCompare(b.model))
 }
-function scores(){refresh14(resolve(directory37));if(scoreCache&&Date.now()-scoreAt<30000)return scoreCache;scoreAt=Date.now()
+function scores(){if(scoreCache&&Date.now()-scoreAt<30000)return scoreCache;scoreAt=Date.now()
  try{
  const rows=cachedChecks
  const groups=new Map()
@@ -187,6 +187,15 @@ function invalidate14(){
  generation14++;cacheTime=0;scoreAt=0;adviceCache=null;
 }
 let pending14
+function notify(){
+ if(closed)return
+ const message={revision}
+ if(published===revision&&current.tabs.length<=8){
+  const frame={...current,at:Date.now()}
+  if(Buffer.byteLength(JSON.stringify(frame))<48000)message.frame=frame
+ }
+ try{orca.panels.post?.('recordsChanged',message)?.catch?.(()=>{})}catch{}
+}
 function refresh14(dir){
  if(!pending14)pending14=load14(dir).finally(()=>{pending14=null;if(!closed&&!cacheTime)void refresh14(dir)})
  return pending14
@@ -229,6 +238,19 @@ function quotaLabel(){
  return {label:'—/—',at:'no data'}
 }
 
+let queuedStatus,writingStatus=false
+async function publishStatus(payload,key){
+ queuedStatus={payload,key}
+ if(writingStatus)return
+ writingStatus=true
+ try{
+  while(queuedStatus&&!closed){
+   const job=queuedStatus;queuedStatus=null
+   if(job.key===last)continue
+   try{await orca.host.call('statusBar.update',job.payload);last=job.key}catch{last=''}
+  }
+ }finally{writingStatus=false}
+}
 let published=0, closed=false, revision=0, pending, last='', timer
 const empty=()=>({tabs:[],alerts:[],status:'Waiting',q:{label:'—/—'},integration:{providers:[]}})
 let current=empty()
@@ -242,10 +264,18 @@ function liveFile(name){
  recentFiles.set(name,{at:now,value})
  return value
 }
+let confirmed=null,hostEpoch=0
 async function collect(){
+ const epoch=hostEpoch
  const context=await orca.host.call('workspace.readContext',{})
- if(!context?.workspaceId)return empty()
+ if(!context?.workspaceId){confirmed=null;return empty()}
  const {agents}=await orca.host.call('agents.list',{workspaceId:context.workspaceId})
+ const after=await orca.host.call('workspace.readContext',{})
+ if(epoch!==hostEpoch||after?.workspaceId!==context.workspaceId||JSON.stringify(after.terminals)!==JSON.stringify(context.terminals)){confirmed=null;return empty()}
+ confirmed={context,agents,at:Date.now()}
+ return assemble(context,agents)
+}
+function assemble(context,agents){
  const allowed=new Set(context.terminals.map(t=>t.id))
  const byTerminal=new Map()
  for(const a of agents){
@@ -270,8 +300,6 @@ async function collect(){
   const events=Array.isArray(d?.history)?d.history.slice(-20).filter(Boolean).map(({timestamp,requested,model,status,reason,cost,mode,provider,ambiguous})=>({timestamp,requested,model,status,reason,cost,mode,provider,ambiguous})):[]
   tabs.push({recorded:!!a.localRecord,key:digest(JSON.stringify([context.workspaceId,a.terminalId,a.localKey||a.sessionId])),ambiguous:!!d?.ambiguous,title:String(a.title||'OpenCode').slice(0,80),model:id,time:d?.timestamp,status:d?.status,provider:String(d?.provider||'Unknown'),events})
  }
- const after=await orca.host.call('workspace.readContext',{})
- if(after?.workspaceId!==context.workspaceId||JSON.stringify(after.terminals)!==JSON.stringify(context.terminals))return empty()
  const q=quotaLabel(),integration=connections29(tabs,q),alerts=[...integration.flags]
  if([...byTerminal.values()].includes(null))alerts.unshift('Multiple session records for one terminal. Uncertain matches are hidden.')
  if(tabs.length>1)alerts.push('Open Sessions to compare responses. The SDK does not report tab focus.')
@@ -283,15 +311,15 @@ async function drain(){
  while(!closed){
   const ticket=revision
   let frame
-  try{frame=await collect()}catch{frame={...empty(),status:'Workspace unavailable'}}
+  try{frame=await collect()}catch{confirmed=null;frame={...empty(),status:'Workspace unavailable'}}
   if(closed)return
   if(ticket!==revision)continue
   published=ticket;current=frame
   const only=frame.tabs.length===1?frame.tabs[0]:null
   const text=(only?.model&&only.model!=='—'?pretty(only.model):frame.tabs.length?frame.status:'Models').slice(0,32)
   const tooltip=[frame.status,only?.model,only?.status?'HTTP '+only.status:'',frame.integration.hasQuota?'OpenRouter · '+frame.q.label:'','Refresh · see Models panel'].filter(Boolean).join('\n').slice(0,256)
-  if(last!==JSON.stringify([text,tooltip])){
-   try{await orca.host.call('statusBar.update',{id:'actual',text,tooltip,icon:'activity',tone:only?.status>=400?'danger':only?.status===200?'success':'neutral'});last=JSON.stringify([text,tooltip])}catch{last=''}
+  if(writingStatus||last!==JSON.stringify([text,tooltip])){
+   void publishStatus({id:'actual',text,tooltip,icon:'activity',tone:only?.status>=400?'danger':only?.status===200?'success':'neutral'},JSON.stringify([text,tooltip]))
   }
   if(ticket===revision)return
  }
@@ -301,35 +329,76 @@ function refresh(){
  return pending
 }
 function changed(){
+ hostEpoch++;confirmed=null
+ scheduleChange()
+}
+function scheduleChange(){
  if(closed)return
  revision++;current=empty()
  if(!timer)timer=setTimeout(()=>{
   timer=null
   if(closed)return
-  void refresh()
-  try{orca.panels.post?.('recordsChanged',{revision})?.catch?.(()=>{})}catch{}
+  void refresh().then(notify)
  },0)
 }
 orca.commands.register('models.open',async()=>{invalidate14();cache28=null;await refresh()})
 orca.panels.handle('snapshot',async input=>{
  if(!input?.refresh&&input?.since===revision&&published===revision&&!pending)return {unchanged:true}
  if(input?.refresh){recentFiles.clear();invalidate14();cache28=null}
- await Promise.all([refresh(),refresh14(directory37)])
+ if(!input?.refresh){
+  if(published!==revision||pending||!input?.live)await refresh()
+  if(!cacheTime||Date.now()-cacheTime>=5000){
+   if(!pending14)void refresh14(directory37).then(()=>{
+    if(!closed&&cacheTime){
+     // A metadata change does not invalidate terminal membership.
+     try{orca.panels.post?.('recordsChanged',{metadata:true})?.catch?.(()=>{})}catch{}
+    }
+   })
+  }
+ }else await Promise.all([refresh(),refresh14(directory37)])
  return JSON.parse(JSON.stringify({...current,revision:published,insights:insights(),setup:setupState(input?.refresh),scores:scores(),usage:usage28().lines,at:Date.now()}))
 })
 const subs=['workspace.changed','agent.status.changed'].map(n=>orca.events.on(n,changed))
-let watcher
+let watcher,metadataTimer
+function scheduleMetadata(){
+ invalidate14();setupAt=0
+ clearTimeout(metadataTimer)
+ metadataTimer=setTimeout(()=>{
+  if(closed)return
+  try{orca.panels.post?.('recordsChanged',{metadata:true})?.catch?.(()=>{})}catch{}
+ },150)
+}
 try{
  watcher=fs.watch(directory37,{persistent:false},(_event,name)=>{
   if(closed||!name||!name.endsWith('.json'))return
   recentFiles.delete(name);cache28=null
-  if(/^(health-|verified-|prices42|ratings|daily|usage)/.test(name)){invalidate14();setupAt=0;changed()}
-  if(/^(terminal-)?[a-f0-9]{64}\.json$/.test(name))changed()
+  if(/^(health-|verified-|prices42|ratings|daily|usage)/.test(name))scheduleMetadata()
+  if(/^(terminal-)?[a-f0-9]{64}\.json$/.test(name)){
+   if(!name.startsWith('terminal-')&&confirmed&&confirmed.agents.length===0){
+    // The adapter atomically replaces the terminal link after the record.
+    // Avoid reloading the old link while its replacement is being written.
+    if(!timer)timer=setTimeout(()=>{timer=null;if(!closed)void refresh().then(notify)},80)
+    return
+   }
+   // Use only a recently confirmed membership, cleared on any host event.
+   if(name.startsWith('terminal-')&&confirmed&&Date.now()>=confirmed.at&&Date.now()-confirmed.at<2500&&confirmed.context.terminals.some(t=>'terminal-'+digest(t.id)+'.json'===name)){
+    try{
+     const frame=assemble(confirmed.context,confirmed.agents)
+     if(frame.tabs.some(t=>t.recorded)){
+      clearTimeout(timer);timer=null
+      current=frame;published=++revision;notify()
+      if(!timer)timer=setTimeout(()=>{timer=null;if(!closed)void refresh()},0)
+      return
+     }
+    }catch{confirmed=null}
+   }
+   scheduleChange()
+  }
  })
  watcher.on('error',()=>watcher.close())
 }catch{}
 const interval=setInterval(refresh,5000)
 void refresh()
-interval.unref?.();stop39=()=>{closed=true;watcher?.close();clearTimeout(timer);clearInterval(interval);for(const s of subs)s?.dispose?.()}
+interval.unref?.();stop39=()=>{closed=true;watcher?.close();clearTimeout(metadataTimer);clearTimeout(timer);clearInterval(interval);for(const s of subs)s?.dispose?.()}
  return stop39
 }

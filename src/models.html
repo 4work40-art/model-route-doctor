@@ -140,7 +140,7 @@ function advice(){
  function update(){
   feedback=pick.value
   const adapter=data.setup?.adapter
-  preview.value=JSON.stringify({version:'0.43.0-rc.1',feedback,task:category,adapter:['matched','missing','different'].includes(adapter)?adapter:'unknown',sessions:data.tabs.length,errors:data.tabs.filter(x=>x.status>=400).length,checks:rows.reduce((n,x)=>n+x.n,0)},null,2)
+  preview.value=JSON.stringify({version:'0.43.0-rc.2',feedback,task:category,adapter:['matched','missing','different'].includes(adapter)?adapter:'unknown',sessions:data.tabs.length,errors:data.tabs.filter(x=>x.status>=400).length,checks:rows.reduce((n,x)=>n+x.n,0)},null,2)
  }
  pick.onchange=()=>{update();try{localStorage.setItem('mrd-feedback43',feedback)}catch{}};select.addEventListener('change',update);update()
  const msg=add(report,'p',t('Local only. Share manually in a GitHub issue.','Только локально. Отправьте вручную через GitHub Issues.'),'muted');msg.setAttribute('role','status')
@@ -212,20 +212,25 @@ function local(s){
  return s.replace(/(\d+)d\b/g,'$1 дн.').replace(/(\d+)s\b/g,'$1 с')
 }
 
-let lastFull=0,queued=false,push=false
-async function reload(force=false){
- if(busy){queued=true;return}busy=true;if(force)$('#refresh').disabled=true
- try{
-  const fast=!force&&data&&performance.now()-lastFull<1000
-  const next=await window.orca.plugin.request('snapshot',fast?{since:data.revision}:{refresh:force})
-  if(next?.unchanged&&fast)return
-  lastFull=performance.now()
+let paintEpoch=0
+function renderFrame(next){
   if(!Array.isArray(next?.tabs)||!Array.isArray(next.scores))throw Error()
   const sig=JSON.stringify([next.scope,next.terminals,next.agents,next.setup,next.tabs,next.alerts,next.q,next.usage,next.insights,next.scores,next.status])
   const moved=scope!==next.scope;if(moved){scope=next.scope;picked='';search.value=''}
   data=next;$('#message').textContent='';$('#stamp').textContent=t('Updated ','Обновлено ')+time(next.at)
   if(signature!==sig&&!(!moved&&page===3&&main.contains(document.activeElement)&&document.activeElement.matches("input,select,textarea"))){signature=sig;draw()}
- }catch{data=null;signature='';picked='';main.replaceChildren();$('#stamp').textContent='';$('#message').textContent=t('Records unavailable. Refresh to retry.','Данные недоступны. Обновите панель.')}
+}
+let lastFull=0,queued=false,push=false
+async function reload(force=false,live=false){
+ if(busy){queued=true;return}busy=true;const epoch=paintEpoch;if(force)$('#refresh').disabled=true
+ try{
+  const fast=!force&&data&&(live||performance.now()-lastFull<1000)
+  const next=await window.orca.plugin.request('snapshot',fast?{since:data.revision,live}:{refresh:force})
+  if(next?.unchanged&&fast)return
+  lastFull=performance.now()
+  if(epoch===paintEpoch)renderFrame(next)
+  else queued=true
+ }catch{if(epoch!==paintEpoch)return;data=null;signature='';picked='';main.replaceChildren();$('#stamp').textContent='';$('#message').textContent=t('Records unavailable. Refresh to retry.','Данные недоступны. Обновите панель.')}
  finally{busy=false;$('#refresh').disabled=false;if(queued){queued=false;queueMicrotask(()=>reload())}}
 }
 translate();choose(0,false);search.oninput=draw;$('#refresh').onclick=()=>reload(true);let timer
@@ -239,7 +244,14 @@ window.addEventListener('pageshow',resume)
 window.addEventListener('focus',resume)
 window.addEventListener('pagehide',()=>clearTimeout(timer))
 try{if(typeof window.orca.plugin.on==='function'){
- window.orca.plugin.on('recordsChanged',()=>{if(!document.hidden)reload()})
+ window.orca.plugin.on('recordsChanged',event=>{
+  if(document.hidden)return
+  if(event?.metadata){lastFull=-Infinity;return reload()}
+  if(data&&event?.frame&&Number.isSafeInteger(event.revision)&&event.revision>data.revision&&event.frame.scope===data.scope&&page!==3){
+   paintEpoch++
+   try{renderFrame({...data,...event.frame,revision:event.revision})}catch{reload(true)}
+  }else reload(false,true)
+ })
  push=true
 }}catch{}
 reload();schedule()

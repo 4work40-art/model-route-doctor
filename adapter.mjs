@@ -511,7 +511,10 @@ export default{
      if(Number.isSafeInteger(snap.at)&&snap.at<=Date.now()&&Date.now()-snap.at<300000)
       for(const id of snap.free)if(concrete32(id)||id==='openrouter/free')preview.add(id)
     }catch{}
-    if(!preview.size)await Promise.race([pending,new Promise(r=>{const t=setTimeout(r,700);t.unref?.()})])
+    if(process.env.MRD_PREFLIGHT_FRESH==='1'){
+     await pending
+     preview.clear()
+    }else if(!preview.size)await Promise.race([pending,new Promise(r=>{const t=setTimeout(r,700);t.unref?.()})])
     let catalog=new Map(),visible32=new Set()
     await ctx.model.transform(editor=>{
       if(!l)filteredEarly38=true;const routes32=new Set(),rates=new Map();let cfg;try{cfg=billing()}catch{}
