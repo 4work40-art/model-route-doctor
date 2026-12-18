@@ -329,7 +329,7 @@ function refresh(){
  return pending
 }
 function changed(){
- hostEpoch++;confirmed=null
+ hostEpoch++;confirmed=null;clearTimeout(timer);timer=null
  scheduleChange()
 }
 function scheduleChange(){
@@ -359,7 +359,20 @@ orca.panels.handle('snapshot',async input=>{
  return JSON.parse(JSON.stringify({...current,revision:published,insights:insights(),setup:setupState(input?.refresh),scores:scores(),usage:usage28().lines,at:Date.now()}))
 })
 const subs=['workspace.changed','agent.status.changed'].map(n=>orca.events.on(n,changed))
-let watcher,metadataTimer
+let watcher,metadataTimer,warmTimer
+// Refresh membership while the adapter is resolving a route, before the answer arrives.
+function warmMembership(){
+ if(warmTimer||closed)return
+ const end=Date.now()+45000
+ const step=()=>{
+  warmTimer=null
+  if(closed||Date.now()>=end)return
+  if(!confirmed||Date.now()-confirmed.at>=1200)void refresh()
+  warmTimer=setTimeout(step,900)
+  warmTimer.unref?.()
+ }
+ step()
+}
 function scheduleMetadata(){
  invalidate14();setupAt=0
  clearTimeout(metadataTimer)
@@ -372,12 +385,13 @@ try{
  watcher=fs.watch(directory37,{persistent:false},(_event,name)=>{
   if(closed||!name||!name.endsWith('.json'))return
   recentFiles.delete(name);cache28=null
+  if(name==='prices42.json'||name==='routes.json')warmMembership()
   if(/^(health-|verified-|prices42|ratings|daily|usage)/.test(name))scheduleMetadata()
   if(/^(terminal-)?[a-f0-9]{64}\.json$/.test(name)){
    if(!name.startsWith('terminal-')&&confirmed&&confirmed.agents.length===0){
     // The adapter atomically replaces the terminal link after the record.
     // Avoid reloading the old link while its replacement is being written.
-    if(!timer)timer=setTimeout(()=>{timer=null;if(!closed)void refresh().then(notify)},80)
+    if(!timer)timer=setTimeout(()=>{timer=null;if(!closed)void refresh().then(notify)},16)
     return
    }
    // Use only a recently confirmed membership, cleared on any host event.
@@ -392,6 +406,7 @@ try{
      }
     }catch{confirmed=null}
    }
+   clearTimeout(timer);timer=null
    scheduleChange()
   }
  })

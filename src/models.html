@@ -26,7 +26,8 @@ header button{padding:4px 8px;min-width:32px}header .line{gap:4px}.ok{color:var(
 const $=s=>document.querySelector(s),main=$('main'),search=$('#search'),tabs=[],labels=['Overview','Sessions','History','Quality']
 let page=0,data,signature='',busy=false,scope='',picked=''
 function add(parent,tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e}
-function time(stamp){return Number.isFinite(stamp)?new Date(stamp).toLocaleTimeString('en-GB'):t('No timestamp','Нет времени')}
+const clockFormat=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'})
+function time(stamp){return Number.isFinite(stamp)?clockFormat.format(stamp):t('No timestamp','Нет времени')}
 function price(v){return Number.isFinite(v)&&v>=0?'$'+v:t('Cost unknown','Цена неизвестна')}
 function pretty(v){return !v||v==='—'?t('No confirmed response','Нет подтверждения'):v.split('/').pop().replace(':free','').replace('nemotron-3-nano-omni-30b-a3b-reasoning','Nemotron Nano Omni').replace('nemotron-3-ultra-550b-a55b','Nemotron Ultra').replace('nemotron-3.5-lightning','Nemotron Lightning').replace('nemotron-3.5-super-vl','Nemotron Super VL')}
 function rate(v){return v>=200&&v<300}
@@ -140,7 +141,7 @@ function advice(){
  function update(){
   feedback=pick.value
   const adapter=data.setup?.adapter
-  preview.value=JSON.stringify({version:'0.43.0-rc.2',feedback,task:category,adapter:['matched','missing','different'].includes(adapter)?adapter:'unknown',sessions:data.tabs.length,errors:data.tabs.filter(x=>x.status>=400).length,checks:rows.reduce((n,x)=>n+x.n,0)},null,2)
+  preview.value=JSON.stringify({version:'0.43.0-rc.3',feedback,task:category,adapter:['matched','missing','different'].includes(adapter)?adapter:'unknown',sessions:data.tabs.length,errors:data.tabs.filter(x=>x.status>=400).length,checks:rows.reduce((n,x)=>n+x.n,0)},null,2)
  }
  pick.onchange=()=>{update();try{localStorage.setItem('mrd-feedback43',feedback)}catch{}};select.addEventListener('change',update);update()
  const msg=add(report,'p',t('Local only. Share manually in a GitHub issue.','Только локально. Отправьте вручную через GitHub Issues.'),'muted');msg.setAttribute('role','status')
@@ -215,7 +216,7 @@ function local(s){
 let paintEpoch=0
 function renderFrame(next){
   if(!Array.isArray(next?.tabs)||!Array.isArray(next.scores))throw Error()
-  const sig=JSON.stringify([next.scope,next.terminals,next.agents,next.setup,next.tabs,next.alerts,next.q,next.usage,next.insights,next.scores,next.status])
+  const sig=JSON.stringify([next.scope,next.terminals,next.agents,next.setup,next.tabs,next.alerts,next.q,next.usage,page===3?next.insights:null,page===3?next.scores:null,next.status])
   const moved=scope!==next.scope;if(moved){scope=next.scope;picked='';search.value=''}
   data=next;$('#message').textContent='';$('#stamp').textContent=t('Updated ','Обновлено ')+time(next.at)
   if(signature!==sig&&!(!moved&&page===3&&main.contains(document.activeElement)&&document.activeElement.matches("input,select,textarea"))){signature=sig;draw()}
