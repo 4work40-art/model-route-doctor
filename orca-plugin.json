@@ -1,9 +1,8 @@
 {
     "manifestVersion":  2,
-    "publisher":  "4work40-art",
     "id":  "model-route-doctor",
     "name":  "Model Route Doctor",
-    "version":  "0.43.0",
+    "version":  "0.43.1",
     "description":  "See which model answered in Orca, compare verified OpenCode results by task, and check reported costs before choosing your next route.",
     "engines":  {
                     "orca":  "\u003e=1.4.248"
@@ -44,5 +43,22 @@
                              "kind":  "workspace:read"
                          }
                      ],
-    "icon":  "assets/icon.png"
+    "icon":  "assets/icon.png",
+    "cover":  {
+                  "path":  "assets/sessions.png",
+                  "alt":  "Models overview with the responding models, HTTP status and cost for two example sessions"
+              },
+    "screenshots":  [
+                        {
+                            "caption":  "Compare the route you selected with the model that answered.",
+                            "path":  "assets/history.png",
+                            "alt":  "Requested and responding model IDs in two example sessions"
+                        },
+                        {
+                            "caption":  "Check sample sizes and see why a model may not qualify.",
+                            "path":  "assets/quality.png",
+                            "alt":  "Example quality results grouped by task type and model"
+                        }
+                    ],
+    "license":  "MIT"
 }

@@ -2,17 +2,23 @@
 
 See which model answered an OpenCode task, compare it with the requested model and check how often it got a verifiable answer right. Open **Models** in Orca's right sidebar. [По-русски](README.ru.md)
 
-**0.43.0** · Orca 1.4.248+ · tested on Windows with OpenCode and OpenRouter. The panel uses local records. Installing the panel alone does not connect a provider.
+**0.43.1** · Orca 1.4.248+ · tested on Windows with OpenCode and OpenRouter. The panel uses local records. Installing the panel alone does not connect a provider.
 
-[Orca directory](https://orca.dev/plugins/4work40-art/model-route-doctor) · [Download 0.43.0](https://github.com/4work40-art/model-route-doctor/releases/tag/v0.43.0)
+[Orca directory](https://orca.dev/plugins/4work40-art/model-route-doctor) · [Download 0.43.1](https://github.com/4work40-art/model-route-doctor/releases/tag/v0.43.1)
 
-## What changed in 0.43.0
+## What changed in 0.43.1
+
+The directory now has a cover and two screenshots from the panel with example data. The manifest declares the MIT license and lets Orca derive the publisher. This update keeps the same permissions and adapter as 0.43.0. [Read the access review](PERMISSIONS.md).
+
+![Two example sessions showing models, response status and costs](assets/sessions.png)
+
+## Features introduced in 0.43.0
 
 The panel now prepares terminal matches while a route is being resolved. It shows new results sooner and keeps quality calculations off the main view. Check payment totals or inventory calculations, compare recent outcomes by task, and see why a suggestion is unavailable. Suggestions depend on your own verified results.
 
 ## Install or upgrade
 
-Run `orca plugin install 4work40-art/model-route-doctor --ref v0.43.0` and review permissions before approving. To connect OpenCode or upgrade its adapter, download the matching ZIP. The panel and adapter update separately. Restart OpenCode after updating the adapter. Existing processes can still use the previous version.
+Run `orca plugin install 4work40-art/model-route-doctor --ref v0.43.1` and review permissions before approving. To connect OpenCode or upgrade its adapter, download the matching ZIP. The panel and adapter update separately. Restart OpenCode after updating the adapter. Existing processes can still use the previous version.
 
 Extract the archive and run commands in that folder. Use a separate Orca profile to avoid replacing your existing plugin. Open Models → Set up. For guided installation use node setup.mjs --en instead of copying the adapter manually. Stop OpenCode and check the displayed location before confirming. Backups remain under .mrd-backups in your OpenCode config. Keep them private. Use node setup.mjs rollback --en to restore the previous file or remove a first install. Local modifications block rollback. The panel never writes configuration.
 
