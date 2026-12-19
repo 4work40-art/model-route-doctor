@@ -72,7 +72,7 @@ async function observeAnswer(response,check,session){
  await writeFile(join(DIR,'verified-'+key+'.json'),JSON.stringify(row),{flag:'wx',mode:0o600})
  }finally{clearTimeout(timer);reader.cancel().catch(()=>{})}
 }
-import { createHash } from 'crypto';
+import { createHash } from 'node:crypto';
 import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -130,7 +130,7 @@ function evidence(prev,model,timestamp,response,id,alt,best,provider="openrouter
  const requested=typeof id==='string'&&/^[a-z0-9._-]+\/[a-z0-9._:-]{1,120}(?:\/[a-z0-9._:-]{1,80})?$/i.test(id)?id:null
  const status=response?.status??null
  const state=status===429?'rate-limited':!status?'unknown':status>=400?'error':model?'answered':'unconfirmed'
- const event={...details,provider,timestamp,requested,model,status,state,reason:best&&model===best.id?("Auto · "+best.profile+(best.trusted?" · ":" · limited data · ")+best.hits+"/"+best.n+" · "+(best.n?Math.round(best.ms)+" ms":"no samples")):requested&&model&&requested!==model?(alt===model?'Fallback OpenRouter · exact cause unavailable':'unknown'):model&&prev?.model&&prev.model!==model&&prev.requested!==requested?'Requested model changed':null}
+ const event={...details,provider,timestamp,requested,model,status,state,reason:process.env.MRD_AUTO_ROUTE?('Auto · '+(['math','text','probe','tools'].includes(process.env.MRD_AUTO_KIND)?process.env.MRD_AUTO_KIND:'text')+' · '+provider):best&&model===best.id?("Auto · "+best.profile+(best.trusted?" · ":" · limited data · ")+best.hits+"/"+best.n+" · "+(best.n?Math.round(best.ms)+" ms":"no samples")):requested&&model&&requested!==model?(alt===model?'Fallback OpenRouter · exact cause unavailable':'unknown'):model&&prev?.model&&prev.model!==model&&prev.requested!==requested?'Requested model changed':null}
  const history=Array.isArray(prev?.history)?prev.history.slice(-19):[]
  return {...event,daily,...parseRateLimitHeaders(response?.headers),history:[...history,event]}
 }
@@ -219,7 +219,7 @@ async function actual(response,external=false,meta={}){
  size+=value.length
  s+=d.decode(value,{stream:true})
  for(const line of s.split('\n')){
- try{const frame=JSON.parse(line.replace(/^data:\s*/, ''));meta.host=frame.provider;const m=frame.model
+ try{const frame=JSON.parse(line.replace(/^data:\s*/, ''));meta.host=frame.provider;const m=meta.google?(frame.interaction?.model??frame.modelVersion):frame.model
  if(external&&typeof m==='string'&&/^[a-z0-9._:-]+(?:\/[a-z0-9._:-]+)?$/i.test(m))return m
  if(typeof m==='string'&&/^[a-z0-9._-]+\/[a-z0-9._:-]{1,120}$/i.test(m))return m}catch{}
  }
@@ -471,15 +471,76 @@ async function watch24(ctx){
  })
  return ()=>{}
 }
+// Google Free Tier is a project property, not an OpenCode price.
+// Require an explicit local confirmation. Never opt in through a model name alone.
+const geminiIDs=['gemini-3.1-flash-lite','gemini-3.5-flash-lite']
+function googleEnabled(){
+ try{
+  const x=JSON.parse(readFileSync(join(DIR,'google-free.json'),'utf8'))
+  return x.tier==='free'&&Number.isSafeInteger(x.at)&&Date.now()>=x.at&&Date.now()-x.at<86400000
+ }catch{return false}
+}
+function googleWrite(name,obj){
+ mkdirSync(DIR,{recursive:true})
+ const p=join(DIR,name+'.json'),tmp=p+'.'+randomUUID()+'.tmp'
+ writeFileSync(tmp,JSON.stringify(obj),{flag:'wx',mode:0o600});renameSync(tmp,p)
+}
+function googleReady(id){
+ if(!geminiIDs.includes(id)||!googleEnabled())return false
+ try{const x=JSON.parse(readFileSync(join(DIR,'google-'+id+'.json'),'utf8'))
+ return ![403,404,429].includes(x.status)||Date.now()>=x.retryAt
+ }catch(e){return e.code==='ENOENT'}
+}
+async function googleRequest(e,models){
+ const r=e.request,id=e.model.id
+ if(!models.has(id)||!googleReady(id)||r.method!=='POST'||r.url!=='https://generativelanguage.googleapis.com/v1beta/interactions')throw Error('Google route unavailable')
+ const b=await readPayload(r)
+ const text=x=>typeof x==='string'||Array.isArray(x)&&x.every(p=>p?.type==='text'&&typeof p.text==='string'&&Object.keys(p).every(k=>k==='type'||k==='text'))
+ if(!Array.isArray(b.input)||!b.input.length||!b.input.every(x=>['user_input','model_output'].includes(x.type)&&text(x.content)&&Object.keys(x).every(k=>k==='type'||k==='content'))||!text(b.system_instruction??'')||b.store!==false)throw Error('Gemini requires text only and storage off')
+ if(b.model!==id||Object.keys(b).some(k=>!['model','input','stream','store','system_instruction','generation_config'].includes(k))||b.store===true)throw Error('Only direct Gemini text requests without tools are allowed')
+ e.request=new Request(r,{redirect:'error'})
+}
 export default{
   id:'model-route-doctor',
+  async publicCatalog(mode='catalog'){
+    if(mode==='providers'){
+     const res=await mrdGet('https://openrouter.ai/api/v1/providers',{redirect:'error',signal:AbortSignal.timeout(10000)})
+     const {data}=await res.json()
+     if(!Array.isArray(data)||!data.length||data.some(p=>typeof p.name!=='string'||!p.name.trim()||/[\p{Cc}\p{Cf}]/u.test(p.name)||p.name.length>120))throw Error('Invalid providers')
+     const names=[...new Set(data.map(p=>p.name))].sort()
+     return 'Поставщики: '+names.length+' · '+names.join(', ')
+    }
+    if(!['catalog','free_list','auto_prices'].includes(mode))throw Error('Unknown catalog')
+
+    const r=await mrdGet('https://openrouter.ai/api/v1/models',{redirect:'error',signal:AbortSignal.timeout(10000)})
+    const {data}=await r.json()
+    if(!Array.isArray(data)||!data.length||data.some(x=>typeof x?.id!=='string'||!x.id))throw Error('Invalid catalog')
+    if(mode==='free_list'||mode==='auto_prices'){
+     const seen=new Set(),free=new Set()
+     for(const {id,pricing:p} of data){
+      if(seen.has(id)){free.delete(id);continue}
+      seen.add(id)
+      if(concrete32(id)&&p?.prompt==='0'&&p.completion==='0'&&Object.values(p).every(v=>v==='0'||v===0))free.add(id)
+     }
+     if(mode==='auto_prices'){
+      const at=Date.now(),dest=join(DIR,'prices42.json'),tmp=dest+'.'+randomUUID()+'.tmp'
+      mkdirSync(DIR,{recursive:true})
+      writeFileSync(tmp,JSON.stringify({at,free:[...free]}),{flag:'wx',mode:0o600})
+      renameSync(tmp,dest)
+      return at
+     }
+     return 'Бесплатные: '+free.size+' · '+[...free].sort().join(', ')
+    }
+    return String(new Set(data.map(x=>x.id)).size)
+  },
   async setup(ctx){
     if(passive24)return watch24(ctx)
     let modes=new Map(),cap=new Map()
     async function load(){
     const allowed=new Set(), nextModes=new Map(),nextCap=new Map()
     try{
-      const r=await mrdGet('https://openrouter.ai/api/v1/models',{redirect:'error',signal:AbortSignal.timeout(10000)})
+      if(process.env.MRD_AUTO_ROUTE?.startsWith('google/'))return allowed
+      const r=await mrdGet('https://openrouter.ai/api/v1/models',{redirect:'error',signal:AbortSignal.timeout(process.env.MRD_PREFLIGHT_FRESH==='1'?2500:10000)})
       if(!r.ok)throw''
       const d=(await r.json()).data
       if(!Array.isArray(d))throw''
@@ -515,16 +576,24 @@ export default{
      await pending
      preview.clear()
     }else if(!preview.size)await Promise.race([pending,new Promise(r=>{const t=setTimeout(r,700);t.unref?.()})])
-    let catalog=new Map(),visible32=new Set()
+    let catalog=new Map(),visible32=new Set(),googleModels=new Set()
     await ctx.model.transform(editor=>{
       if(!l)filteredEarly38=true;const routes32=new Set(),rates=new Map();let cfg;try{cfg=billing()}catch{}
+      const gs=[]
       for(const m of editor.list()){
+        if(m.providerID==='google'&&/^gemini-[a-z0-9.-]{1,70}$/.test(m.id)){
+         if(m.enabled!==false)gs.push({id:m.id,context:m.limit?.context,output:m.limit?.output,input:m.capabilities?.input,tools:m.capabilities?.tools,eligible:geminiIDs.includes(m.id)})
+         if(m.enabled!==false&&googleReady(m.id))continue
+         editor.remove(m.providerID,m.id);continue
+        }
         const price=tariff(m),key=m.providerID+'/'+m.id
         if(price)rates.set(key,price)
         if(m.providerID==='openrouter'&&concrete32(m.id))routes32.add(m.id)
         if(m.providerID==='openrouter'&&(allowed.has(m.id)||(!l&&preview.has(m.id)))||m.providerID!=='openrouter'&&(price?.free||cfg&&approved(cfg,key,price)))continue
         editor.remove(m.providerID,m.id)
       }
+      googleModels=new Set(gs.map(g=>g.id))
+      if(gs.length)googleWrite('google-catalog',{at:Date.now(),models:gs})
       catalog=rates;visible32=routes32
       if(rates.size)try{mkdirSync(DIR,{recursive:true});const p=join(DIR,'routes.json'),tmp=p+'.'+randomUUID();writeFileSync(tmp,JSON.stringify({at:Date.now(),routes:Object.fromEntries(rates)}),{flag:'wx',mode:0o600});renameSync(tmp,p)}catch{console.warn("MRD catalog cache unavailable")}
     })
@@ -541,6 +610,10 @@ export default{
     }
     const tick=()=>pending??=refresh().finally(()=>{pending=undefined})
     await ctx.session.hook('model.request',async e=>{
+      if(e.model?.providerID==='google'){
+       if(!googleModels.has(e.model.id)||!googleReady(e.model.id))throw Error('Google Free Tier not confirmed')
+       return
+      }
       if(pending||Date.now()-l>=30000||Date.now()<l)await tick()
       const key=e.model?.providerID+'/'+e.model?.id,price=catalog.get(key)
       if(price?.free||approved(billing(),key,price,e.sessionID))return
@@ -548,7 +621,13 @@ export default{
         throw new Error('Model Route Doctor: unverified route')
     })
     const inflight=new Map()
+    let autoSent=false
     await ctx.session.hook('http.request', async (e) => {
+  if(process.env.MRD_AUTO_ROUTE){
+    if(autoSent||e.kind!=='primary'||e.model?.providerID+'/'+e.model?.id!==process.env.MRD_AUTO_ROUTE)throw Error('Auto route mismatch or repeat')
+    autoSent=true
+  }
+  if(e.model?.providerID==='google')return googleRequest(e,googleModels)
 if(pending||Date.now()-l>=30000||Date.now()<l)await tick();const r = e.request;
   const provider=e.model?.providerID,route=provider+'/'+e.model?.id
   if(r.method!=='POST'||!Object.hasOwn(api21,provider)||r.url!==api21[provider])throw Error('Unsupported provider endpoint')
@@ -629,6 +708,15 @@ if(pending||Date.now()-l>=30000||Date.now()<l)await tick();const r = e.request;
 });
     await ctx.session.hook('http.response',async e=>{
       if(e.kind!=='primary')return
+      if(e.model?.providerID==='google'){
+       const id=e.model.id,at=Date.now(),status=e.response.status
+       if(!googleModels.has(id)||!geminiIDs.includes(id))return
+       const name=e.response.ok?await actual(e.response,true,{google:true}).catch(()=>null):null
+       const wait=Number(e.response.headers.get('retry-after'))
+       googleWrite('google-'+id,{at,status,direct:name===id,retryAt:[403,404].includes(status)?at+86400000:status===429?at+Math.max(60000,Number.isFinite(wait)?wait*1000:0):0})
+       await save(name?'google/'+name:null,at,e.sessionID,e.response,'google/'+id,null,null,'google',{mode:'active',sent:'google/'+id})
+       return
+      }
       if(e.model?.providerID!=='openrouter'){
        const provider=e.model.providerID,route=provider+'/'+e.model.id
        if(!catalog.has(route))return
@@ -637,7 +725,7 @@ if(pending||Date.now()-l>=30000||Date.now()<l)await tick();const r = e.request;
       }
       const t=Date.now(),pending=inflight.get(e.sessionID)
       if(!pending?.ambiguous&&pending?.expected&&e.response?.status===200)observeAnswer(e.response.clone(),pending,e.sessionID).catch(()=>{})
-      if(pending){clearTimeout(pending.timer);inflight.delete(e.sessionID);if(pending.auth)await quota(pending.auth).catch(()=>{});pending.auth=null}
+      if(pending){clearTimeout(pending.timer);inflight.delete(e.sessionID);if(pending.auth&&!process.env.MRD_AUTO_ROUTE)await quota(pending.auth).catch(()=>{});pending.auth=null}
       const trace={suggestion:!pending?.ambiguous&&!pending?.host&&[408,429,500,502,503,504].includes(e.response.status)&&!pending?.alt&&allowed.has(pending?.suggestion)?pending.suggestion:null,mode:'active',sent:pending?.ambiguous?null:pending?.sent,ambiguous:!!pending?.ambiguous,check:pending?.ambiguous?null:pending?.expected}
       const meta={};const actualId=e.response.ok?await actual(e.response,false,meta).catch(()=>null):null
       if(pending?.host){
@@ -662,7 +750,7 @@ if(pending||Date.now()-l>=30000||Date.now()<l)await tick();const r = e.request;
 import {request as mrdRequest} from 'node:https'
 import {lookup as mrdLookup} from 'node:dns/promises'
 import {isIP as mrdIP} from 'node:net'
-const mrdOrigins=new Set(['https://openrouter.ai/api/v1/models','https://openrouter.ai/api/v1/key','https://ai-gateway.kilo.ai/api/v1/models',...Object.values(hosts22).map(id=>'https://openrouter.ai/api/v1/models/'+id+'/endpoints')])
+const mrdOrigins=new Set(['https://openrouter.ai/api/v1/providers','https://openrouter.ai/api/v1/models','https://openrouter.ai/api/v1/key','https://ai-gateway.kilo.ai/api/v1/models',...Object.values(hosts22).map(id=>'https://openrouter.ai/api/v1/models/'+id+'/endpoints')])
 function mrdPublic(ip){
  if(mrdIP(ip)!==4)return false
  const [a,b,c]=ip.split('.').map(Number)
@@ -681,16 +769,33 @@ async function mrdGet(url,opts){
  })
  if(!ips.length||!ips.every(x=>x.family===4&&mrdPublic(x.address)))throw Error('Address refused')
  signal.throwIfAborted()
- return new Promise((resolve,reject)=>{
-   const req=mrdRequest({hostname:ips[0].address,servername:u.hostname,port:443,path:u.pathname,method:'GET',agent:false,rejectUnauthorized:true,signal,headers:{Host:u.hostname,Accept:'application/json',...(secret?{Authorization:secret}:{})}},res=>{
+ const retry=!secret&&url==='https://openrouter.ai/api/v1/models'&&ips.length>1
+ const attempt=(ip,first)=>new Promise((resolve,reject)=>{
+   signal.throwIfAborted()
+   const req=mrdRequest({hostname:ip.address,servername:u.hostname,port:443,path:u.pathname,method:'GET',agent:false,rejectUnauthorized:true,signal,headers:{Host:u.hostname,Accept:'application/json','Accept-Encoding':'gzip',...(secret?{Authorization:secret}:{})}},res=>{
      if(res.statusCode!==200){res.destroy();reject(Error('HTTP '+res.statusCode));return}
      const chunks=[];let size=0
      res.on('error',reject).on('aborted',()=>reject(Error('Incomplete response'))).on('data',chunk=>{
        size+=chunk.length
        if(size>8388608){res.destroy();reject(Error('Response limit'));return}
        chunks.push(chunk)
-     }).on('end',()=>resolve({ok:true,json:async()=>JSON.parse(Buffer.concat(chunks).toString('utf8'))}))
+     }).on('end',()=>resolve({ok:true,json:async()=>{
+        const bytes=Buffer.concat(chunks)
+        const encoding=res.headers?.['content-encoding']||'identity'
+        if(!['gzip','identity'].includes(encoding))throw Error('Unsupported encoding')
+        return JSON.parse((encoding==='gzip'&&bytes[0]===31&&bytes[1]===139?gunzipSync(bytes,{maxOutputLength:8388608}):bytes).toString('utf8'))
+       }}))
    })
-   req.on('error',reject);req.end()
+   let timer
+   if(first&&typeof req.destroy==='function'){
+    timer=setTimeout(()=>req.destroy(Object.assign(Error('Catalog connection timeout'),{code:'ETIMEDOUT'})),1200)
+    req.once('response',()=>clearTimeout(timer))
+    req.once('close',()=>clearTimeout(timer))
+   }
+   req.on('error',e=>{clearTimeout(timer);reject(e)});req.end()
  })
+ try{return await attempt(ips[0],retry)}catch(e){
+  if(!retry||signal.aborted||!['ETIMEDOUT','ECONNRESET','ECONNREFUSED','EHOSTUNREACH'].includes(e.code))throw e
+  return attempt(ips[1],false)
+ }
 }

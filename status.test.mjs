@@ -11,6 +11,14 @@ test('SDK status, workspace filter, ambiguity, cleanup',async()=>{
   await worker.command('models.open')
   const read=()=>worker.request('snapshot',{refresh:true},{panel:'models'})
   const first=await read()
+  const ask=input=>worker.request('autoText',input,{panel:'models'})
+  assert.equal((await ask({text:'unsafe'})).error,'input')
+  if(process.env.MRD_PANEL_LIVE==='1'){
+   const x=await ask({consent:true,text:'Calculate 189 minus 46. Return only the integer.'})
+   console.log('Panel result',x.receipt?.route,x.answer,x.ms)
+   assert.equal(x.answer,'143')
+   assert.ok(x.receipt?.route)
+  }
   assert.equal(first.tabs.length,1,JSON.stringify([first.status,host.calls,worker.refusals]))
   assert.equal(first.tabs[0].model,'—')
   assert.equal(first.tabs[0].key.length,64);assert.equal(first.scope.length,64)

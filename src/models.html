@@ -14,8 +14,15 @@ nav{display:grid;grid-template-columns:repeat(4,1fr);margin:16px 0;border-bottom
 @media(max-width:380px){body{padding:10px}.tile{padding:9px 7px}.tile strong{font-size:18px}.tile small,nav button{font-size:11px}h1{font-size:14px}.brand{gap:5px}}
 @media(max-width:295px){nav{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
 header button{padding:4px 8px;min-width:32px}header .line{gap:4px}.ok{color:var(--ok)}.card code{display:block;padding:8px;background:var(--bg);border-radius:6px}summary{cursor:pointer}nav button{font-size:12px}nav [aria-selected=true]{background:var(--soft);border-radius:6px 6px 0 0}.grid{margin-bottom:12px}.tile strong{letter-spacing:-.4px} @media(max-width:360px){nav button{font-size:11px}header h1{font-size:13px}} select,textarea,label input{display:block;width:100%;max-width:100%;background:var(--card);color:inherit;border:1px solid var(--rule);border-radius:6px;padding:6px;margin:5px 0;font:inherit}details{margin:10px 0}summary{cursor:pointer}textarea{resize:vertical}
+#autoBox textarea{width:100%;display:block;resize:vertical;background:var(--bg);color:inherit;border:1px solid var(--rule);border-radius:8px;padding:8px;font:inherit}
+#reply{white-space:pre-wrap;overflow-wrap:anywhere;max-height:22rem;overflow:auto}
+#autoBox summary{cursor:pointer;font-weight:600}
 </style></head><body>
 <header><div class="brand"><svg aria-hidden="true" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="1" y="1" width="24" height="24" rx="7"/><path d="M4 14h5l3-8 3 14 3-8 2 2h3"/></svg><h1>Model Route Doctor</h1></div><div class="line"><button id="lang">RU</button><button id="refresh">↻</button></div></header>
+<details id="autoBox" class="card"><summary id="autoTitle"></summary>
+<form id="ask"><label for="question" id="askLabel"></label><textarea id="question" maxlength="2000" rows="3" required></textarea>
+<p id="privacy" class="muted"></p><button type="submit" id="sendText"></button></form>
+<div id="reply" role="status" aria-live="polite"></div></details>
 <nav role="tablist" aria-label="Model records"></nav>
 <div id="message" role="status" aria-atomic="true">Loading local records…</div>
 <input id="search" type="search" placeholder="Filter by session, model or provider" aria-label="Filter records" hidden>
@@ -40,7 +47,24 @@ function historyFor(t){choose(2);picked=t.key;draw()}
 let ru=navigator.language.toLowerCase().startsWith('ru'),step=0,guide=false
 try{const saved=localStorage.getItem('mrd-language');if(saved)ru=saved==='ru'}catch{}
 const t=(en,r)=>ru?r:en
+$('#ask').onsubmit=async e=>{
+ e.preventDefault()
+ const btn=$('#sendText'),out=$('#reply'),text=$('#question').value.trim()
+ if(btn.disabled||!text)return
+ btn.disabled=true
+ out.textContent=t('Checking free routes…','Проверяю бесплатные маршруты…')
+ try{
+  const r=await window.orca.plugin.request('autoText',{text,consent:true})
+  if(!r?.receipt)throw Error()
+  out.textContent=[r.answer,r.receipt.route+' · '+(r.ms/1000).toFixed(1)+t(' s',' с'),ru?r.why:r.calls+' call(s) including probes',ru?r.receipt.tariff:r.receipt.route.startsWith('google/')?'Google Free Tier confirmation, billing not verified':'OpenRouter cost=0'].join('\n')
+ }catch{out.textContent=t('No confirmed result. Check OpenCode and free access before retrying.','Нет подтверждённого результата. Проверьте OpenCode и бесплатный доступ перед повтором.')}
+ finally{btn.disabled=false}
+}
 function translate(){
+ $('#autoTitle').textContent=t('Auto · free text routes','Автовыбор · бесплатные модели')
+ $('#askLabel').textContent=t('One text task for OpenCode on Windows','Одна текстовая задача для OpenCode в Windows')
+ $('#privacy').textContent=t('Requires OpenCode with Google Free Tier or OpenRouter. Send text only, without secrets. OpenCode may store history. Probes use quota.','Нужен OpenCode с Google Free Tier или OpenRouter. Только текст без секретов. OpenCode может хранить историю. Пробы расходуют квоту.')
+ $('#sendText').textContent=t('Send to Google or OpenRouter','Отправить в Google или OpenRouter')
  document.documentElement.lang=ru?'ru':'en'
  $('#lang').textContent=ru?'EN':'RU'
  $('#lang').setAttribute('aria-label',t('Switch to Russian','Перейти на английский'))
@@ -100,16 +124,53 @@ function card(x){
 }
 let category='code',values=['1000','500','','',''],feedback='accuracy'
 function advice(){
+ if(data.impact?.gemini){
+  const card=section(),r=data.impact,names={auto:t('Auto','Автовыбор'),gemini:'Gemini 3.1 Flash Lite',fixed:'Lightning'}
+  add(card,'h2',t('Six tasks · three modes','Шесть задач · три режима'))
+  for(const [key,name] of Object.entries(names)){
+   const s=r[key]
+   add(card,'strong',name+' · '+s.correct+'/6 · '+(s.ms/1000).toFixed(1)+t(' s',' с'))
+   add(card,'p',s.calls+t(' calls, probes included: ',' вызовов, из них проб — ')+s.probes,'muted')
+  }
+  for(const d of r.deltas||[])if(d.comparable)add(card,'p',names[d.key]+t(' minus Auto · ',' минус автовыбор · ')+d.seconds+t(' s · ',' с · ')+d.calls+t(' calls',' вызовов'))
+  add(card,'small',t('Positive means Auto saved time or calls. Cash savings unknown.','Плюс означает экономию времени или вызовов. Денежная экономия неизвестна.'))
+  const mix=r.mix.map((n,i)=>n?['Gemini 3.1','Lightning','Gemini 3.5'][i]+' × '+n:'').filter(Boolean)
+  add(card,'p',t('Auto used ','Автовыбор использовал ')+mix.join(', '))
+  add(card,'p',r.pick==='tie'?t('No clear winner on this sample','На этой выборке явного лидера нет'):names[r.pick]+(r.reason==='quality'?t(' gave more correct answers',' дал больше верных ответов'):t(' was faster at equal accuracy',' быстрее при равной точности')))
+  if(r.mix[0]===6||r.mix[1]===6)add(card,'p',t('Auto repeated one fixed route. Timing alone cannot prove a benefit.','Автовыбор повторил один фиксированный маршрут. Разница во времени сама по себе не доказывает выгоду.'))
+  add(card,'p',t('First answers only. Total time includes checks.','Учитывается первый ответ. Общее время включает проверки.'),'muted')
+ }else if(data.impact){
+  const card=section(),{auto,fixed,pick}=data.impact,label=t('Auto','Автовыбор')
+  add(card,'h2',t('Four test tasks','Четыре контрольные задачи'))
+  for(const [name,s] of [[label,auto],['Lightning',fixed]]){
+   add(card,'p',name+' · '+s.correct+t('/4 correct on first try','/4 верно с первой попытки')+' · '+(s.ms/1000).toFixed(1)+t(' s total',' с всего'))
+   add(card,'p',s.calls+t(' calls including probes: ',' вызовов, из них проб — ')+s.probes)
+  }
+  add(card,'p',pick==='tie'?t('No clear winner','Явного преимущества нет'):t('On this sample, prefer ','На этой выборке лучше выбрать ')+(pick==='auto'?label:'Lightning')+(auto.correct===fixed.correct?t(' for speed',' по скорости'):t(' for accuracy',' по точности')))
+  add(card,'p',t('Includes checks. Calls do not measure remaining quota.','Время включает проверки. Число вызовов не показывает остаток квоты.'))
+ }
  const rows=data.insights||[],box=section()
  add(box,'h2',t('Before you start','Перед запуском'))
  const types={code:t('Code','Код'),tools:t('Tools','Инструменты'),math:t('Math','Расчёты'),data:t('Data','Данные'),text:t('Text','Текст'),analysis:t('Analysis','Анализ'),writing:t('Writing','Письмо'),media:t('Media','Медиа'),research:t('Research','Исследования')}
+ types.pdf=t('PDF documents','Документы PDF')
+ types.image=t('Images','Изображения')
  const select=add(box,'select');select.setAttribute('aria-label',t('Task type','Тип задачи'))
  for(const [v,l] of Object.entries(types))add(select,'option',l).value=v
  select.value=category
  const output=add(box,'div')
  function render(){
   output.replaceChildren()
+  if(['pdf','image'].includes(category)){
+   const matches=data.google?.active?data.google.models.filter(m=>m.eligible&&!m.limited&&m.input.includes(category)):[]
+   add(output,'p',matches.length?t('Catalog support only: ','Поддержка по каталогу: ')+matches.map(m=>m.id).join(', '):t('No confirmed candidates','Нет подтверждённых кандидатов'))
+   add(output,'small',t('Use OpenCode for attachments. Panel sends text only.','Для вложений используйте OpenCode. Панель отправляет только текст.'))
+   return
+  }
   const group=rows.filter(x=>x.kind===category),best=group.find(x=>x.ready)
+  for(const r of group){
+   add(output,'p',pretty(r.model)+t(' · personal score ',' · личный балл ')+Number(r.score).toFixed(2))
+   if(r.warning==='slow')add(output,'p',t('Slowdown risk: median up at least 50% over the previous five.','Риск задержки. Медиана выросла минимум на 50% относительно предыдущих пяти задач.'),'warn')
+  }
   add(output,'p',best?t('Suggested · ','Рекомендация · ')+pretty(best.model):t('No qualified route','Нет подтверждённого маршрута'),best?'ok':'warn')
   if(best)add(output,'code',best.model)
   add(output,'p',t('Requires 5 checks, ≥60% correct, fresh free pricing and recent HTTP success. No automatic switch.','Нужно 5 проверок, ≥60% верных, свежий нулевой тариф и успешная связь. Без автопереключения.'),'muted')
@@ -141,11 +202,35 @@ function advice(){
  function update(){
   feedback=pick.value
   const adapter=data.setup?.adapter
-  preview.value=JSON.stringify({version:'0.43.2',feedback,task:category,adapter:['matched','missing','different'].includes(adapter)?adapter:'unknown',sessions:data.tabs.length,errors:data.tabs.filter(x=>x.status>=400).length,checks:rows.reduce((n,x)=>n+x.n,0)},null,2)
+  preview.value=JSON.stringify({version:'0.44.0',feedback,task:category,adapter:['matched','missing','different'].includes(adapter)?adapter:'unknown',sessions:data.tabs.length,errors:data.tabs.filter(x=>x.status>=400).length,checks:rows.reduce((n,x)=>n+x.n,0)},null,2)
  }
  pick.onchange=()=>{update();try{localStorage.setItem('mrd-feedback43',feedback)}catch{}};select.addEventListener('change',update);update()
  const msg=add(report,'p',t('Local only. Share manually in a GitHub issue.','Только локально. Отправьте вручную через GitHub Issues.'),'muted');msg.setAttribute('role','status')
  action(report,t('Copy report','Скопировать отчёт'),async()=>{try{await navigator.clipboard.writeText(preview.value);msg.textContent=t('Copied','Скопировано')}catch{preview.select();msg.textContent=t('Press Ctrl+C','Нажмите Ctrl+C')}})
+}
+function googleView(g){
+ if(!g?.models?.length)return
+ const box=section(),routes=g.models.filter(m=>m.eligible)
+ add(box,'h2','Google · Gemini')
+ add(box,'p',g.active?t('Free tier confirmed by user · text only','Free tier · подтверждение на 24 ч · только текст'):t('Check Free tier in AI Studio before use','Сверьте Free tier в AI Studio перед запуском'))
+ if(!g.active)add(box,'p',t('After verifying the project, run in the plugin folder and restart OpenCode:','После проверки тарифа выполните в папке плагина и перезапустите OpenCode:')+' node setup.mjs google-free --confirmed-free-tier')
+ add(box,'small',t('OpenCode catalog · ','Каталог OpenCode · ')+time(g.at)+t(' · quota unknown',' · остаток квоты неизвестен'))
+ function row(p,m){
+  const d=add(p,'details'),s=add(d,'summary')
+  const state=m.limited?'HTTP 429':m.direct?t('Direct response','Прямой ответ'):m.status?'HTTP '+m.status:t('Unverified','Не проверено')
+  add(s,'strong',m.id.replace('gemini-','').replace('-flash-lite',' Flash-Lite'))
+  add(s,'small',' · '+state)
+  if(m.eligible){
+   add(d,'code','google/'+m.id+'#high')
+   action(d,t('Copy model ID','Копировать ID'),async()=>{try{await navigator.clipboard.writeText('google/'+m.id+'#high')}catch{}})
+  }
+  add(d,'p',t('Context / output: ','Контекст / ответ: ')+(m.context?.toLocaleString(ru?'ru-RU':'en-US')||'—')+' / '+(m.output?.toLocaleString(ru?'ru-RU':'en-US')||'—'))
+  add(d,'small',t('Catalog inputs: ','Вход по каталогу: ')+(m.input.map(v=>ru?({text:'текст',image:'изображения',audio:'аудио',video:'видео',pdf:'PDF'})[v]:v).join(', ')||'—')+(m.tools?t(' · tools supported by model',' · модель поддерживает инструменты'):''))
+ }
+ routes.forEach(m=>row(box,m))
+ const other=g.models.filter(m=>!m.eligible)
+ if(other.length){const d=add(box,'details');add(d,'summary',t('Other models · disabled','Другие модели · отключены')+' ('+other.length+')');other.forEach(m=>row(d,m))}
+ add(box,'small',t('Text only in this profile. OpenCode estimates are not invoices.','В этом профиле доступен только текст. Оценка OpenCode не подтверждает списание.'))
 }
 function draw(){
  const open=[...main.querySelectorAll('details')].map(x=>x.open)
@@ -158,6 +243,10 @@ function draw(){
   for(const [k,v] of [[t('Sessions','Сессии'),list.length],['HTTP 2xx',list.filter(x=>rate(x.status)).length],[t('Last costs','Расходы'),known?price(+events.reduce((s,e)=>s+e.cost,0).toFixed(8)):'—']]){
    const tile=add(grid,'div','','tile');add(tile,'small',k);add(tile,'strong',v)
   }
+  const limits=(data.google?.models||[]).filter(m=>m.limited)
+  if(limits.length)add(main,'p',t('Google rate limit · ','Лимит Google · ')+limits.map(m=>m.id).join(', '),'warn')
+  if(!data.integration?.hasQuota)add(main,'p',t('OpenRouter quota unknown. Check your dashboard.','Остаток квоты OpenRouter неизвестен. Проверьте кабинет провайдера.'),'muted')
+  googleView(data.google)
   if(data.status==='Workspace unavailable')note(t('Open an Orca workspace.','Откройте рабочую область Orca.'))
   if(data.alerts?.some(a=>a.startsWith('Multiple')))note(t('Conflicting sessions hidden.','Сессии с неоднозначной привязкой скрыты.'))
   if(data.alerts?.some(a=>a.startsWith('Observation')))note(t('Observation only. No spending protection.','Режим наблюдения без ограничения расходов.'))
@@ -216,7 +305,7 @@ function local(s){
 let paintEpoch=0
 function renderFrame(next){
   if(!Array.isArray(next?.tabs)||!Array.isArray(next.scores))throw Error()
-  const sig=JSON.stringify([next.scope,next.terminals,next.agents,next.setup,next.tabs,next.alerts,next.q,next.usage,page===3?next.insights:null,page===3?next.scores:null,next.status])
+  const sig=JSON.stringify([next.impact,next.scope,next.google,next.terminals,next.agents,next.setup,next.tabs,next.alerts,next.q,next.usage,page===3?next.insights:null,page===3?next.scores:null,next.status])
   const moved=scope!==next.scope;if(moved){scope=next.scope;picked='';search.value=''}
   data=next;$('#message').textContent='';$('#stamp').textContent=t('Updated ','Обновлено ')+time(next.at)
   if(signature!==sig&&!(!moved&&page===3&&main.contains(document.activeElement)&&document.activeElement.matches("input,select,textarea"))){signature=sig;draw()}

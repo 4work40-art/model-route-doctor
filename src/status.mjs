@@ -1,3 +1,6 @@
+import {trend,report as deltaReport} from './guidance.mjs'
+import {dispatcher} from './dispatch.mjs'
+import {summarize,compareThree} from './impact.mjs'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
@@ -61,6 +64,21 @@ function grade27(rows,availability,now=Date.now()){
  return {...v,score,availability,age:Math.floor(age/86400000),paused:match?.[1]==='Cooldown'}
 }
 let adviceCache,adviceAt=0
+function impact(){
+ try{
+  const path=join(directory37,'impact3.json'),st=fs.lstatSync(path)
+  if(st.isFile()&&st.size<8192){
+   const report=compareThree(JSON.parse(readFileSync(path,'utf8')))
+   if(report)return {...report,deltas:deltaReport(report)}
+  }
+ }catch{}
+ try{
+  const path=join(directory37,'impact.json')
+  const st=fs.lstatSync(path)
+  if(st.isFile()&&st.size<8192)return summarize(JSON.parse(readFileSync(path,'utf8')))
+ }catch{}
+ return null
+}
 function insights(){
  if(adviceCache&&adviceCache.rows===cachedChecks&&Date.now()>=adviceAt&&Date.now()-adviceAt<1000)return adviceCache.value
  adviceAt=Date.now()
@@ -92,9 +110,9 @@ function computeInsights(){
   rows.sort((a,b)=>b.at-a.at)
   const recent=rows.slice(0,5),prior=rows.slice(5,10)
   const hits=a=>a.filter(x=>x.ok).length
-  const drop=prior.length===5&&hits(prior)-hits(recent)>=2
+  const drop=prior.length===5&&hits(prior)-hits(recent)>=2,warning=trend(rows)
   const g=grade27(rows,availability23(model),now)
-  return {kind,model,n:g.n,hits:g.hits,ms:Math.round(g.ms),successMs:rows.slice(0,100).reduce((n,x)=>n+(x.ok?x.ms:0),0),score:g.score,drop,ready:health.get(model)&&g.trusted&&!drop&&g.hits/g.n>=.6}
+  return {kind,model,n:g.n,hits:g.hits,ms:Math.round(g.ms),successMs:rows.slice(0,100).reduce((n,x)=>n+(x.ok?x.ms:0),0),score:g.score,drop,warning,ready:health.get(model)&&g.trusted&&!warning&&g.hits/g.n>=.6}
  }).sort((a,b)=>b.score-a.score||b.n-a.n||a.model.localeCompare(b.model))
 }
 function scores(){if(scoreCache&&Date.now()-scoreAt<30000)return scoreCache;scoreAt=Date.now()
@@ -113,6 +131,17 @@ function scores(){if(scoreCache&&Date.now()-scoreAt<30000)return scoreCache;scor
 function pretty(m){return !m||m==='—'?'No active model':m.split('/').pop().replace(':free','').replace('nemotron-3.5-lightning','Lightning').replace('nemotron-3.5-super-vl','Super VL').replace('nemotron-3-nano-omni-30b-a3b-reasoning','Nano Omni').replace('nemotron-3-ultra-550b-a55b','Ultra')}
 const releaseAdapter=new URL('../adapter.mjs',import.meta.url)
 let expectedHash,setupCache,setupAt=0
+function googleCatalog(){
+ const read=name=>{try{return JSON.parse(readFileSync(join(directory37,name+'.json'),'utf8'))}catch{return null}}
+ const snap=read('google-catalog'),grant=read('google-free'),now=Date.now()
+ if(!Array.isArray(snap?.models)||!Number.isSafeInteger(snap.at)||snap.at>now)return null
+ const fresh=at=>Number.isSafeInteger(at)&&at<=now&&now-at<86400000
+ return {at:snap.at,active:grant?.tier==='free'&&fresh(grant.at)&&fresh(snap.at),
+ models:snap.models.filter(m=>typeof m?.id==='string'&&/^gemini-[a-z0-9.-]{1,70}$/.test(m.id)).slice(0,80).map(m=>{
+ const x=m.eligible||m.id==='gemini-2.5-flash-lite'?read('google-'+m.id):null
+ return {id:m.id,eligible:m.eligible===true,context:Number.isSafeInteger(m.context)?m.context:null,output:Number.isSafeInteger(m.output)?m.output:null,input:Array.isArray(m.input)?m.input.filter(v=>['text','audio','video','image','pdf'].includes(v)):[],tools:m.tools===true,status:fresh(x?.at)?x.status:null,direct:fresh(x?.at)&&x.direct===true&&x.status===200,limited:x?.status===429&&x.retryAt>now}
+ }).sort((a,b)=>Number(b.eligible)-Number(a.eligible)||a.id.localeCompare(b.id))}
+}
 function setupState(force){
  const now=Date.now()
  if(!force&&setupCache&&now>=setupAt&&now-setupAt<2000)return {...setupCache,results:cachedChecks.length}
@@ -342,6 +371,8 @@ function scheduleChange(){
  },0)
 }
 orca.commands.register('models.open',async()=>{invalidate14();cache28=null;await refresh()})
+const dispatch=dispatcher()
+orca.panels.handle('autoText',input=>dispatch(input))
 orca.panels.handle('snapshot',async input=>{
  if(!input?.refresh&&input?.since===revision&&published===revision&&!pending)return {unchanged:true}
  if(input?.refresh){recentFiles.clear();invalidate14();cache28=null}
@@ -356,7 +387,7 @@ orca.panels.handle('snapshot',async input=>{
    })
   }
  }else await Promise.all([refresh(),refresh14(directory37)])
- return JSON.parse(JSON.stringify({...current,revision:published,insights:insights(),setup:setupState(input?.refresh),scores:scores(),usage:usage28().lines,at:Date.now()}))
+ return JSON.parse(JSON.stringify({...current,impact:impact(),google:googleCatalog(),revision:published,insights:insights(),setup:setupState(input?.refresh),scores:scores(),usage:usage28().lines,at:Date.now()}))
 })
 const subs=['workspace.changed','agent.status.changed'].map(n=>orca.events.on(n,changed))
 let watcher,metadataTimer,warmTimer
@@ -386,7 +417,7 @@ try{
   if(closed||!name||!name.endsWith('.json'))return
   recentFiles.delete(name);cache28=null
   if(name==='prices42.json'||name==='routes.json')warmMembership()
-  if(/^(health-|verified-|prices42|ratings|daily|usage)/.test(name))scheduleMetadata()
+  if(/^(health-|verified-|google-|prices42|impact|ratings|daily|usage)/.test(name))scheduleMetadata()
   if(/^(terminal-)?[a-f0-9]{64}\.json$/.test(name)){
    if(!name.startsWith('terminal-')&&confirmed&&confirmed.agents.length===0){
     // The adapter atomically replaces the terminal link after the record.

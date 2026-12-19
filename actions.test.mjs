@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {mkdtempSync,readFileSync,writeFileSync,unlinkSync,rmdirSync,linkSync} from 'node:fs'
+import {createHash} from 'node:crypto'
+const home=mkdtempSync(join(tmpdir(),'mrd-actions-'))
+process.env.USERPROFILE=process.env.HOME=home
+const {inbox,actionJob}=await import('./actions.mjs')
+assert.equal(inbox,join(home,'MRD-Exchange'))
+const control=join(home,'control.txt'),inside=join(inbox,'sample.txt'),alias=join(inbox,'alias.txt')
+writeFileSync(control,'canary')
+const run=(job,tool)=>job.execute(JSON.stringify({tool}),()=>{})
+for(const x of ['/file строки | ../control.txt','/file строки | C:\\control.txt','/file строки | A.txt:alt','/file создать | CON.txt | bad','/term git | status','/term shell','/api модели | https://localhost','/api http://127.0.0.1','/file создать | a.txt | a | b'])assert.throws(()=>actionJob(x))
+const make=actionJob('/file создать | sample.txt | ONLY_LOCAL')
+assert(!make.prompt.includes('ONLY_LOCAL')&&!make.prompt.includes('sample.txt'))
+await run(make,'create')
+await assert.rejects(run(make,'create'))
+await assert.rejects(run(actionJob('/file создать | sample.txt | other'),'create'))
+assert.equal(readFileSync(inside,'utf8'),'ONLY_LOCAL')
+writeFileSync(inside,'a\r\nb\n')
+assert.equal((await run(actionJob('/file строки | sample.txt'),'lines')).answer,'2')
+assert.equal((await run(actionJob('/file sha256 | sample.txt'),'sha256')).answer,createHash('sha256').update('a\r\nb\n').digest('hex'))
+linkSync(control,alias)
+await assert.rejects(run(actionJob('/file строки | alias.txt'),'lines'))
+await assert.rejects(run(actionJob('/term git'),'node_version'))
+await assert.rejects(run(actionJob('/api модели'),'create'))
+assert.equal(readFileSync(control,'utf8'),'canary')
+const check=async(line,tool,expected)=>{
+ const job=actionJob(line)
+ assert(!job.prompt.includes('sample.txt'))
+ assert.equal((await run(job,tool)).answer,expected)
+}
+await check('/file поиск | sample.txt | b','search','Найдено строк: 1 · 2')
+await check('/file сравнить | sample.txt | sample.txt','compare','Совпадают')
+await check('/file json | sample.txt','json_check','Ошибка формата JSON')
+await check('/term синтаксис | sample.txt','syntax','Синтаксис JavaScript корректен')
+writeFileSync(inside,'throw new Error("must not run");')
+await check('/term синтаксис | sample.txt','syntax','Синтаксис JavaScript корректен')
+writeFileSync(inside,'let = ;')
+await check('/term синтаксис | sample.txt','syntax','Ошибка синтаксиса JavaScript')
+for(const cmd of ['/api поставщики | http://localhost','/file сравнить | sample.txt | ../control.txt','/term синтаксис | --eval','/term хеш | sample.txt | -w','/file поиск | sample.txt'])assert.throws(()=>actionJob(cmd))
+await assert.rejects(run(actionJob('/term хеш | alias.txt'),'git_blob'))
+assert.equal(readFileSync(control,'utf8'),'canary')
+for(const p of [alias,control,inside])unlinkSync(p)
+rmdirSync(inbox);rmdirSync(home)
+console.log('PASS bounded files, no overwrite, canary, hardlink, terminal and API denials')

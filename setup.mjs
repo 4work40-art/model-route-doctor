@@ -33,6 +33,19 @@ function replace(bytes,prev){
  if(fingerprint(read(target))!==hash(bytes))throw Error('Verification failed')
 }
 async function main(){
+ if(process.argv[2]==='google-free'){
+  const id=process.env.MRD_PROFILE_ID||''
+  if(id&&!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(id))throw Error('Invalid profile')
+  const root=path.join(homedir(),'.model-route-doctor'),dir=id?path.join(root,'profiles','p-'+id):root
+  safe(dir)
+  if(!process.argv.includes('--confirmed-free-tier'))throw Error('Check the active Gemini key project in AI Studio first. Only with billing disabled, use google-free --confirmed-free-tier. Valid for 24h. Restart OpenCode.')
+  fs.mkdirSync(dir,{recursive:true})
+  const file=path.join(dir,'google-free.json'),tmp=file+'.'+randomUUID()+'.tmp'
+  fs.writeFileSync(tmp,JSON.stringify({tier:'free',at:Date.now()}),{flag:'wx',mode:0o600})
+  fs.renameSync(tmp,file)
+  console.log('Free tier declared for 24h. Restart OpenCode. This does not change Google billing.')
+  return
+ }
  safe(folder);safe(vault)
  const src=fs.readFileSync(new URL('./adapter.mjs',import.meta.url)),current=read(target)
  console.log(target, tr('Current adapter','Текущий адаптер'),fingerprint(current)||'—')
