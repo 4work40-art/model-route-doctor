@@ -14,6 +14,16 @@ Quality shows local scores, slowdown warnings and comparison deltas when evidenc
 
 ![Which model answered? Check routes, costs and verified results.](assets/cover.png)
 
+## Inside Models
+
+Example sessions and one local benchmark. Timing varies by provider and load.
+
+![Auto answers an inventory question with Gemini](assets/sessions.png)
+
+![Requested and responding models in History](assets/history.png)
+
+![Six tasks across three modes in Quality](assets/quality.png)
+
 ## Features introduced in 0.43.0
 
 The panel now prepares terminal matches while a route is being resolved. It shows new results sooner and keeps quality calculations off the main view. Check payment totals or inventory calculations, compare recent outcomes by task, and see why a suggestion is unavailable. Suggestions depend on your own verified results.

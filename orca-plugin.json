@@ -47,13 +47,13 @@
     "icon":  "assets/icon.png",
     "cover":  {
                   "path":  "assets/cover.png",
-                  "alt":  "Which model answered? Model Route Doctor shows a sample OpenCode response from Nemotron Lightning, its status and reported cost."
+                  "alt":  "Choose a model. See who answered. One local comparison of Gemini, Auto and Lightning on six tasks."
               },
     "screenshots":  [
                         {
                             "path":  "assets/sessions.png",
-                            "alt":  "Models overview with the responding models, HTTP status and cost for two example sessions",
-                            "caption":  "Check the responding model and latest cost for each session."
+                            "alt":  "Auto answers an example inventory question with 637 and identifies Gemini 3.1 Flash Lite",
+                            "caption":  "Send a text task from Models and see which model replied."
                         },
                         {
                             "caption":  "Compare the route you selected with the model that answered.",
@@ -61,9 +61,9 @@
                             "alt":  "Requested and responding model IDs in two example sessions"
                         },
                         {
-                            "caption":  "Check sample sizes and see why a model may not qualify.",
+                            "caption":  "Compare first-try accuracy, elapsed time and calls on six tasks.",
                             "path":  "assets/quality.png",
-                            "alt":  "Example quality results grouped by task type and model"
+                            "alt":  "One local benchmark with six correct answers per mode and no clear winner."
                         }
                     ],
     "license":  "MIT"
