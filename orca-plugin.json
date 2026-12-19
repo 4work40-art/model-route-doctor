@@ -3,7 +3,7 @@
     "publisher": "4work40-art",
     "id":  "model-route-doctor",
     "name":  "Model Route Doctor",
-    "version":  "0.44.0",
+    "version":  "0.44.1",
     "description":  "See which model answered in Orca, compare verified OpenCode results by task, and check reported costs before choosing your next route.",
     "engines":  {
                     "orca":  "\u003e=1.4.248"
