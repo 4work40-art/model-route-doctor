@@ -162,7 +162,8 @@ function setupState(force){
   prices=!Number.isSafeInteger(p.at)||age<0||age>300000?'stale':count?'recent':'failed'
  }catch{}
  setupAt=now
- return setupCache={adapter,prices,count,installed:adapter==='matched',seen:prices==='recent',results:cachedChecks.length}
+ const cli=!!process.env.APPDATA&&fs.existsSync(join(process.env.APPDATA,'npm/node_modules/@opencode/cli/bin/opencode.exe'))
+ return setupCache={cli,adapter,prices,count,installed:adapter==='matched',seen:prices==='recent',results:cachedChecks.length}
 }
 let cachedChecks=[],cachedHealth=[],cacheTime=0
 function policy28(c){

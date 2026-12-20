@@ -20,7 +20,11 @@ header button{padding:4px 8px;min-width:32px}header .line{gap:4px}.ok{color:var(
 </style></head><body>
 <header><div class="brand"><svg aria-hidden="true" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="1" y="1" width="24" height="24" rx="7"/><path d="M4 14h5l3-8 3 14 3-8 2 2h3"/></svg><h1>Model Route Doctor</h1></div><div class="line"><button id="lang">RU</button><button id="refresh">↻</button></div></header>
 <details id="autoBox" class="card"><summary id="autoTitle"></summary>
-<form id="ask"><label for="question" id="askLabel"></label><textarea id="question" maxlength="2000" rows="3" required></textarea>
+<form id="ask">
+<label id="providerLabel" for="provider45"></label>
+<select id="provider45"><option value="auto">Auto</option><option value="google">Google Gemini</option><option value="openrouter">OpenRouter</option></select>
+<div id="files45" hidden><label for="file45">PNG / JPEG / PDF · 768 KiB</label><input style="width:100%" id="file45" type="file" accept="image/png,image/jpeg,application/pdf"></div>
+<label for="question" id="askLabel"></label><textarea id="question" maxlength="2000" rows="3" required></textarea>
 <p id="privacy" class="muted"></p><button type="submit" id="sendText"></button></form>
 <div id="reply" role="status" aria-live="polite"></div></details>
 <nav role="tablist" aria-label="Model records"></nav>
@@ -47,6 +51,10 @@ function historyFor(t){choose(2);picked=t.key;draw()}
 let ru=navigator.language.toLowerCase().startsWith('ru'),step=0,guide=false
 try{const saved=localStorage.getItem('mrd-language');if(saved)ru=saved==='ru'}catch{}
 const t=(en,r)=>ru?r:en
+$('#provider45').onchange=()=>{
+ $('#files45').hidden=$('#provider45').value!=='google'
+ $('#file45').value=''
+}
 $('#ask').onsubmit=async e=>{
  e.preventDefault()
  const btn=$('#sendText'),out=$('#reply'),text=$('#question').value.trim()
@@ -54,16 +62,27 @@ $('#ask').onsubmit=async e=>{
  btn.disabled=true
  out.textContent=t('Checking free routes…','Проверяю бесплатные маршруты…')
  try{
-  const r=await window.orca.plugin.request('autoText',{text,consent:true})
+  const provider=$('#provider45').value,file=$('#file45').files[0]
+  let media
+  if(file){
+   if(provider!=='google'||file.size>786432||!['image/png','image/jpeg','application/pdf'].includes(file.type)){
+    out.textContent=t('Select PNG, JPEG or PDF up to 768 KiB.','Выберите PNG, JPEG или PDF до 768 КиБ.');return
+   }
+   const url=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)})
+   media={mime:file.type,data:url.split(',')[1]}
+   $('#file45').value=''
+  }
+  const r=await window.orca.plugin.request('autoText',{text,provider,media,consent:true})
   if(!r?.receipt)throw Error()
   out.textContent=[r.answer,r.receipt.route+' · '+(r.ms/1000).toFixed(1)+t(' s',' с'),ru?r.why:r.calls+' call(s) including probes',ru?r.receipt.tariff:r.receipt.route.startsWith('google/')?'Google Free Tier confirmation, billing not verified':'OpenRouter cost=0'].join('\n')
  }catch{out.textContent=t('No confirmed result. Check OpenCode and free access before retrying.','Нет подтверждённого результата. Проверьте OpenCode и бесплатный доступ перед повтором.')}
  finally{btn.disabled=false}
 }
 function translate(){
- $('#autoTitle').textContent=t('Auto · free text routes','Автовыбор · бесплатные модели')
- $('#askLabel').textContent=t('One text task for OpenCode on Windows','Одна текстовая задача для OpenCode в Windows')
- $('#privacy').textContent=t('Requires OpenCode with Google Free Tier or OpenRouter. Send text only, without secrets. OpenCode may store history. Probes use quota.','Нужен OpenCode с Google Free Tier или OpenRouter. Только текст без секретов. OpenCode может хранить историю. Пробы расходуют квоту.')
+ $('#autoTitle').textContent=t('Auto · free routes','Автовыбор · бесплатные модели')
+ $('#providerLabel').textContent=t('Provider · choose Google for files','Провайдер · для файлов выберите Google')
+ $('#askLabel').textContent=t('Task for OpenCode on Windows','Задача для OpenCode в Windows')
+ $('#privacy').textContent=t('Connect Google or OpenRouter in OpenCode. Google requires Free Tier confirmation. Files go to Google. Avoid secrets. OpenCode may retain data. Probes use quota.','Подключите Google или OpenRouter в OpenCode. Подтвердите Google Free Tier. Файлы отправляются Google. Исключите секреты. OpenCode может хранить данные. Пробы расходуют квоту.')
  $('#sendText').textContent=t('Send to Google or OpenRouter','Отправить в Google или OpenRouter')
  document.documentElement.lang=ru?'ru':'en'
  $('#lang').textContent=ru?'EN':'RU'
@@ -163,7 +182,7 @@ function advice(){
   if(['pdf','image'].includes(category)){
    const matches=data.google?.active?data.google.models.filter(m=>m.eligible&&!m.limited&&m.input.includes(category)):[]
    add(output,'p',matches.length?t('Catalog support only: ','Поддержка по каталогу: ')+matches.map(m=>m.id).join(', '):t('No confirmed candidates','Нет подтверждённых кандидатов'))
-   add(output,'small',t('Use OpenCode for attachments. Panel sends text only.','Для вложений используйте OpenCode. Панель отправляет только текст.'))
+   add(output,'small',t('Select Google in Auto to attach a file.','Для вложения выберите Google в разделе автовыбора.'))
    return
   }
   const group=rows.filter(x=>x.kind===category),best=group.find(x=>x.ready)
@@ -202,7 +221,7 @@ function advice(){
  function update(){
   feedback=pick.value
   const adapter=data.setup?.adapter
-  preview.value=JSON.stringify({version:'0.44.1',feedback,task:category,adapter:['matched','missing','different'].includes(adapter)?adapter:'unknown',sessions:data.tabs.length,errors:data.tabs.filter(x=>x.status>=400).length,checks:rows.reduce((n,x)=>n+x.n,0)},null,2)
+  preview.value=JSON.stringify({version:'0.45.0-rc.1',feedback,task:category,adapter:['matched','missing','different'].includes(adapter)?adapter:'unknown',sessions:data.tabs.length,errors:data.tabs.filter(x=>x.status>=400).length,checks:rows.reduce((n,x)=>n+x.n,0)},null,2)
  }
  pick.onchange=()=>{update();try{localStorage.setItem('mrd-feedback43',feedback)}catch{}};select.addEventListener('change',update);update()
  const msg=add(report,'p',t('Local only. Share manually in a GitHub issue.','Только локально. Отправьте вручную через GitHub Issues.'),'muted');msg.setAttribute('role','status')
@@ -212,7 +231,7 @@ function googleView(g){
  if(!g?.models?.length)return
  const box=section(),routes=g.models.filter(m=>m.eligible)
  add(box,'h2','Google · Gemini')
- add(box,'p',g.active?t('Free tier confirmed by user · text only','Free tier · подтверждение на 24 ч · только текст'):t('Check Free tier in AI Studio before use','Сверьте Free tier в AI Studio перед запуском'))
+ add(box,'p',g.active?t('Free tier confirmed by user','Free tier · подтверждение на 24 ч'):t('Check Free tier in AI Studio before use','Сверьте Free tier в AI Studio перед запуском'))
  if(!g.active)add(box,'p',t('After verifying the project, run in the plugin folder and restart OpenCode:','После проверки тарифа выполните в папке плагина и перезапустите OpenCode:')+' node setup.mjs google-free --confirmed-free-tier')
  add(box,'small',t('OpenCode catalog · ','Каталог OpenCode · ')+time(g.at)+t(' · quota unknown',' · остаток квоты неизвестен'))
  function row(p,m){
@@ -230,7 +249,7 @@ function googleView(g){
  routes.forEach(m=>row(box,m))
  const other=g.models.filter(m=>!m.eligible)
  if(other.length){const d=add(box,'details');add(d,'summary',t('Other models · disabled','Другие модели · отключены')+' ('+other.length+')');other.forEach(m=>row(d,m))}
- add(box,'small',t('Text only in this profile. OpenCode estimates are not invoices.','В этом профиле доступен только текст. Оценка OpenCode не подтверждает списание.'))
+ add(box,'small',t('Google supports selected attachments. OpenCode estimates are not invoices.','Для вложений выберите Google. Оценка OpenCode не подтверждает списание.'))
 }
 function draw(){
  const open=[...main.querySelectorAll('details')].map(x=>x.open)
@@ -242,6 +261,18 @@ function draw(){
   const grid=add(main,'div','','grid')
   for(const [k,v] of [[t('Sessions','Сессии'),list.length],['HTTP 2xx',list.filter(x=>rate(x.status)).length],[t('Last costs','Расходы'),known?price(+events.reduce((s,e)=>s+e.cost,0).toFixed(8)):'—']]){
    const tile=add(grid,'div','','tile');add(tile,'small',k);add(tile,'strong',v)
+  }
+  const check=section()
+  add(check,'h2',t('Connection check','Проверка подключений'))
+  add(check,'p',cfg.cli?t('OpenCode found','OpenCode найден'):t('Install OpenCode via npm on Windows','Установите OpenCode через npm в Windows'))
+  add(check,'p','Google · '+(data.google?.active?t('Free tier confirmation present','Есть подтверждение Free Tier'):t('Check Free Tier in AI Studio','Проверьте Free Tier в AI Studio')))
+  add(check,'p','OpenRouter · '+(cfg.seen?cfg.count+t(' free catalog entries',' бесплатных моделей в каталоге'):t('Refresh prices before use','Перед запуском нужна проверка цен')))
+  add(check,'small',t('Login in a terminal. Never paste keys here. The probe verifies access before sending.','Войдите через терминал. Не вставляйте ключи сюда. Перед отправкой доступ проверит проба.'))
+  for(const provider of ['google','openrouter']){
+   const cmd='opencode auth login '+provider
+   const row=add(check,'div','','line')
+   add(row,'code',cmd)
+   action(row,t('Copy','Копировать'),async e=>{const btn=e.currentTarget;try{await navigator.clipboard.writeText(cmd);btn.textContent=t('Copied','Скопировано')}catch{btn.textContent=t('Copy manually','Скопируйте вручную')}})
   }
   const limits=(data.google?.models||[]).filter(m=>m.limited)
   if(limits.length)add(main,'p',t('Google rate limit · ','Лимит Google · ')+limits.map(m=>m.id).join(', '),'warn')

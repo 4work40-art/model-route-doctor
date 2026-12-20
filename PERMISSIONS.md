@@ -1,4 +1,4 @@
-# Access review for Model Route Doctor 0.44.1
+# Access review for Model Route Doctor 0.45.0
 
 This is a source review by the publisher. Orca has not endorsed or reviewed this community plugin.
 
@@ -16,7 +16,7 @@ Neither capability can be removed without losing its corresponding events and co
 ## Data boundaries
 
 - The worker reads and watches the local .model-route-doctor profile for session links, model IDs, history, health, prices, quota, spend, settings and verification records. It compares the installed adapter with the packaged file by hash. Terminal titles, model names and costs can appear on screen. A hashed identifier can still link records. Protect these files and screenshots.
-- Sending text explicitly starts a Node worker and the Windows npm installation of OpenCode. It checks the OpenRouter model catalog, probes eligible routes and submits the text to Google or OpenRouter. Prompts may be visible in local process arguments and OpenCode history. Do not submit confidential data. No filesystem or shell action is enabled in this form. The panel stores language and feedback choices in browser storage and writes a summary to the clipboard only when the user selects Copy report. Review the summary before sharing.
+- Sending text explicitly starts a Node worker and the Windows npm installation of OpenCode. It checks the OpenRouter model catalog, probes eligible routes and submits the text to Google or OpenRouter. Prompts may be visible in local process arguments and OpenCode history. Do not submit confidential data. With explicit Google selection, the form accepts a single PNG, JPEG or PDF. A temporary copy is removed after the call. OpenCode may retain history. No model-controlled file or shell actions are enabled. The panel stores language and feedback choices in browser storage and writes a summary to the clipboard only when the user selects Copy report. Review the summary before sharing.
 - The optional OpenCode adapter runs separately. It can inspect requests and responses, change routing, read provider authorization for quota checks, make provider requests and write local records. Existing provider terms, quotas and charges apply. See the [adapter notice](README.md#adapter-notice-and-privacy).
 - setup.mjs changes adapter files and saves private backups. preflight.mjs invokes OpenCode to check the catalog. record.mjs imports local verification data. These are separate commands. The panel does not run them.
 

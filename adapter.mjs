@@ -495,6 +495,15 @@ async function googleRequest(e,models){
  const r=e.request,id=e.model.id
  if(!models.has(id)||!googleReady(id)||r.method!=='POST'||r.url!=='https://generativelanguage.googleapis.com/v1beta/interactions')throw Error('Google route unavailable')
  const b=await readPayload(r)
+ const expected=process.env.MRD_MEDIA_HASH
+ if(expected){
+  const mime=process.env.MRD_MEDIA_TYPE
+  const last=b.input?.at(-1)
+  if(!['image/png','image/jpeg','application/pdf'].includes(mime)||last?.type!=='user_input'||!Array.isArray(last.content))throw Error('Attachment missing')
+  const parts=last.content.filter(p=>p?.type!=='text'),part=parts[0]
+  if(parts.length!==1||part?.type!==(mime==='application/pdf'?'document':'image')||part.mime_type!==mime||typeof part.data!=='string'||part.data.length>1048576||Object.keys(part).some(k=>!['type','mime_type','data'].includes(k))||createHash('sha256').update(part.data).digest('hex')!==expected)throw Error('Unexpected attachment')
+  last.content=last.content.filter(p=>p.type==='text')
+ }
  const text=x=>typeof x==='string'||Array.isArray(x)&&x.every(p=>p?.type==='text'&&typeof p.text==='string'&&Object.keys(p).every(k=>k==='type'||k==='text'))
  if(!Array.isArray(b.input)||!b.input.length||!b.input.every(x=>['user_input','model_output'].includes(x.type)&&text(x.content)&&Object.keys(x).every(k=>k==='type'||k==='content'))||!text(b.system_instruction??'')||b.store!==false)throw Error('Gemini requires text only and storage off')
  if(b.model!==id||Object.keys(b).some(k=>!['model','input','stream','store','system_instruction','generation_config'].includes(k))||b.store===true)throw Error('Only direct Gemini text requests without tools are allowed')

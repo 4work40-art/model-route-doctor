@@ -1,36 +1,51 @@
-# Model Route Doctor
+# Model Route Doctor for Orca
 
-See which model answered an OpenCode task, compare it with the requested model and check how often it got a verifiable answer right. Open **Models** in Orca's right sidebar. [По-русски](README.ru.md)
+[![Which model answered? Open Models in Orca](assets/cover.png)](https://orca.dev/plugins/4work40-art/model-route-doctor/)
 
-**0.44.1** · Orca 1.4.248+ · tested on Windows with OpenCode and OpenRouter. The dashboard uses local records. Installing the panel alone does not connect a provider.
+[Find it in Orca](https://orca.dev/plugins/4work40-art/model-route-doctor/) · [Download 0.45.0](https://github.com/4work40-art/model-route-doctor/releases/download/v0.45.0/Model-Route-Doctor-0.45.0.zip) · [Инструкция на русском](README.ru.md) · [Permissions](PERMISSIONS.md)
 
-[Orca directory](https://orca.dev/plugins/4work40-art/model-route-doctor) · [Download 0.44.1](https://github.com/4work40-art/model-route-doctor/releases/tag/v0.44.1)
+When you select Auto in OpenCode, which model actually answers? Open **Models** in the right sidebar of Orca to trace a request, check reported costs and compare verified results before choosing a model for your next task.
 
-## 0.44.1 · Optional text routing
+## Start here
 
-Open Models → Auto. On Windows this needs the npm OpenCode CLI and a connected OpenRouter or Google account. Confirm the Google project is on Free Tier before running `node setup.mjs google-free --confirmed-free-tier` (24 hours). Stop using this confirmation if billing changes. Explicit Send runs OpenCode and submits plain text to a provider. Do not include secrets. Process arguments and OpenCode history can retain the prompt. Probes consume quota. No file tools in the form. [Access review](PERMISSIONS.md).
+1. In Orca 1.4.248 or later, find **Model Route Doctor** by **4work40-art** in the plugin directory. Check the version. If the directory still shows an earlier build, use the ZIP above or the versioned install command below.
+2. Review the permissions. This trusted Node.js worker runs with your user account's access. It reads agent and workspace context. Installing it does not connect provider accounts.
+3. Open **Models → Sessions**. To record new routes, connect the OpenCode adapter as described below, restart OpenCode and complete a small task in a linked terminal. If nothing appears, check the active profile and adapter location.
+4. For a separate request, expand **Auto**. On Windows, configure the npm OpenCode CLI and Google or OpenRouter. Check pricing and quota, enter a redacted task, choose Auto or a provider, then send it. Existing Orca chats keep their own settings.
 
-Quality shows local scores, slowdown warnings and comparison deltas when evidence exists. Run `node auto.mjs --verify-three` only if you want to spend quota on 18 test tasks plus probes. Image and PDF suggestions describe catalog support only. The separate CLI can perform local actions and use encrypted Windows session storage. Inspect the scripts before running them.
+## Three ways to use Models
 
-![Which model answered? Check routes, costs and verified results.](assets/cover.png)
+### Check a stock calculation
 
-## Inside Models
+Try “65 boxes of 12 units, 19 damaged. How many usable units remain? Return only the integer.” Check for **761** and the responding model. The elapsed time includes preparation and probes.
 
-Example sessions and one local benchmark. Timing varies by provider and load.
+![Inventory example with 761 usable units in 28.4 seconds](assets/sessions.png)
 
-![Auto answers an inventory question with Gemini](assets/sessions.png)
+### Trace an invoice lookup
 
-![Requested and responding models in History](assets/history.png)
+Try “TX92 paid, AC71 overdue, BX80 pending. Return only the overdue ID.” Expect **AC71**. Find the attempt in **History** by session and time. Compare the requested route with the responder. An unknown cost is not a zero charge.
 
-![Six tasks across three modes in Quality](assets/quality.png)
+![Auto selected Nemotron Lightning to extract AC71](assets/history.png)
 
-## Features introduced in 0.43.0
+### Compare models on the same work
 
-The panel now prepares terminal matches while a route is being resolved. It shows new results sooner and keeps quality calculations off the main view. Check payment totals or inventory calculations, compare recent outcomes by task, and see why a suggestion is unavailable. Suggestions depend on your own verified results.
+In **Quality**, compare similar tasks over the same period. Check sample size and correctness first, then elapsed time and quota use. All three modes got six answers right in this local comparison. The chart shows total times. These illustrations summarize example runs. Timings vary and the live interface may look different.
+
+![Six tasks per mode with totals of 88.0, 94.1 and 158.5 seconds](assets/quality.png)
+
+## What's new in 0.45.0
+
+- Auto considers OpenRouter quota. Fewer than two requests remaining excludes that route. Stale quota is marked unknown.
+- Complex tasks give more weight to your accuracy history once five relevant checks are available.
+- Select Google explicitly to attach one PNG, JPEG or PDF up to 768 KiB. Try extracting a shipment ID from a redacted packing slip and compare it with the original.
+- Confirm your project is on Free Tier in Google AI Studio before running `node setup.mjs google-free --confirmed-free-tier` from the extracted folder. Confirmation lasts 24 hours. Stop using it if billing changes.
+
+**Privacy.** Sending shares your input with the provider. Probes use quota. Process arguments and OpenCode history may retain data. Leave out credentials and sensitive documents. The form does not enable model-controlled file operations.
+
 
 ## Install or upgrade
 
-Run `orca plugin install 4work40-art/model-route-doctor --ref v0.44.1` and review permissions before approving. To connect OpenCode or upgrade its adapter, download the matching ZIP. The panel and adapter update separately. Restart OpenCode after updating the adapter. Existing processes can still use the previous version.
+Run `orca plugin install 4work40-art/model-route-doctor --ref v0.45.0` and review permissions before approving. To connect OpenCode or upgrade its adapter, download the matching ZIP. The panel and adapter update separately. Restart OpenCode after updating the adapter. Existing processes can still use the previous version.
 
 Extract the archive and run commands in that folder. Use a separate Orca profile to avoid replacing your existing plugin. Open Models → Set up. For guided installation use node setup.mjs --en instead of copying the adapter manually. Stop OpenCode and check the displayed location before confirming. Backups remain under .mrd-backups in your OpenCode config. Keep them private. Use node setup.mjs rollback --en to restore the previous file or remove a first install. Local modifications block rollback. The panel never writes configuration.
 

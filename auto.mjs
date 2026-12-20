@@ -52,6 +52,8 @@ export function choose(text,available,start,get=read,now=Date.now()){
  }
  return candidates.sort((a,b)=>b.score-a.score)
 }
+import {rank,attachment} from './src/policy45.mjs'
+import {writeFileSync} from 'node:fs'
 import {guard} from './resilience.mjs'
 export function run(count=()=>{},simulate=null,panel=false){
 
@@ -80,10 +82,15 @@ export function run(count=()=>{},simulate=null,panel=false){
   console.log(memory.status())
   console.log('Только бесплатные маршруты. Пробы расходуют квоту. Google Free Tier проверяется по локальному подтверждению, сверяйте статус оплаты в AI Studio.')
  }
- function ask({route,kind,alternative},text){
+ function ask({route,kind,alternative},text,media){
   count(kind)
   const start=Date.now(),google=route.startsWith('google/'),id=google?route:route.slice(11)
-  const res=call(['run','--standalone','--agent','b8-review','--model',route+(google?'#high':''),'--archived','--title','MRD Auto','--format','json','--',text],{MRD_AUTO_ROUTE:route,MRD_AUTO_KIND:kind,MRD_PREFLIGHT_FRESH:'0'},deadline(kind,alternative))
+  let res
+  const path=media&&join(root,'attachment.'+({'application/pdf':'pdf','image/png':'png','image/jpeg':'jpg'})[media.mime])
+  if(media)writeFileSync(path,Buffer.from(media.data,'base64'),{flag:'wx',mode:0o600})
+  try{
+   res=call(['run','--standalone','--agent','b8-review','--model',route+(google?'#high':''),'--archived','--title','MRD Auto',...(media?['--file',path]:[]),'--format','json','--',text],{MRD_MEDIA_HASH:media?hash(media.data):"",MRD_MEDIA_TYPE:media?.mime||"",MRD_AUTO_ROUTE:route,MRD_AUTO_KIND:kind,MRD_PREFLIGHT_FRESH:'0'},deadline(kind,alternative))
+  }finally{if(path)unlinkSync(path)}
   if(res.error?.code==='ETIMEDOUT'&&kind==='probe')throw Object.assign(Error('Проба превысила лимит времени'),{status:'slow'})
   const rows=(res.stdout||'').split(/\r?\n/).filter(Boolean).map(s=>{try{return JSON.parse(s)}catch{return {type:'error'}}})
   const stops=rows.filter(r=>r.type==='step_finish'),sid=stops[0]?.sessionID,d=sid&&read(hash(sid))
@@ -95,7 +102,8 @@ export function run(count=()=>{},simulate=null,panel=false){
   receipt={route,ms:Date.now()-start,tariff:google?'Google Free Tier, списание отдельно не проверено':'OpenRouter, cost=0'}
   return answer
  }
- return async (text,forced)=>{
+ return async (text,forced,media)=>{
+  if(media&&(!panel||forced!=='google/'||!attachment(media)))throw Error('Invalid attachment')
   if(!text.trim()||text.length>6000||text.includes('\0'))throw Error('Допустимо 1–6000 символов.')
   const ctx=panel?{question:text,prompt:text}:memory.begin(text)
   if(ctx.local)return {answer:ctx.local+'\n'+memory.status()}
@@ -115,11 +123,13 @@ export function run(count=()=>{},simulate=null,panel=false){
    'Посчитай сумму: 25,50; 12; -3 · Найди дубликаты: A, B, A · Сколько уникальных клиентов: А, Б, А · Отсортируй: Z2, Z1'
   ].join('\n')}
   const beforeLoad=Date.now()
-  const {list,start,reused}=await load()
+  let catalog
+  try{catalog=await load()}catch{catalog=await load()}
+  const {list,start,reused}=catalog
   log({catalogMs:Date.now()-beforeLoad,reused})
-  const options=choose(intent,list,start,job?k=>k==='paired-v1'?null:read(k):read)
+  const options=rank(choose(intent,list,start,job?k=>k==='paired-v1'?null:read(k):read),intent,read,Date.now())
   const skipped=[]
-  const eligible=options.filter(x=>(!forced||x.route.startsWith(forced))&&(!ctx.route||x.route===ctx.route))
+  const eligible=options.filter(x=>(!forced||x.route.startsWith(forced))&&(!ctx.route||x.route===ctx.route)&&(!media||read('google-catalog')?.models?.some(m=>m.id===x.route.slice(7)&&m.input.includes(media.mime==='application/pdf'?'pdf':'image'))))
   if(!trace&&!eligible.length)console.warn('Возможны расходы или исчерпана квота. Отправка заблокирована.')
   for(const item of eligible){
    const reason=safety.check(item.route,()=>{
@@ -127,12 +137,13 @@ export function run(count=()=>{},simulate=null,panel=false){
     return ask({...item,kind:'probe',alternative:item!==eligible.at(-1)},'Reply only OK')
    },item!==eligible.at(-1))
    if(reason){skipped.push(item.route+' — '+reason);continue}
-   if(!choose(intent,list,start).some(x=>x.route===item.route)){skipped.push('допуск истёк');continue}
-   const once=(model,prompt)=>safety.execute(item.route,()=>ask(model,prompt))
+   if(!rank(choose(intent,list,start),intent,read,Date.now()).some(x=>x.route===item.route)){skipped.push('допуск истёк');continue}
+   const once=(model,prompt)=>safety.execute(item.route,()=>ask(model,prompt,media))
    const explain=result=>{
     const reason=ctx.route?'продолжение на той же модели':options.length===1?'единственный допущенный маршрут':options[0]!==item?'резерв после проверки доступности':item.advantage||'по рейтингу и профилю задачи'
     const sample=item.bench?' · контроль '+item.bench.passed+'/3, медиана '+item.bench.median+' мс':' · нет свежего сравнения'
-    return {...result,receipt,first:options[0].route,why:(skipped.length?skipped.join(', ')+' → ':'')+reason+' · '+(job?'локальные действия':item.kind==='math'?'расчёт':'текст')+sample}
+    const context=(item.complex?' · сложная задача':'')+(item.personal?' · личных проверок '+item.personal:'')+(item.quota==='low'||item.quota==='reserve'?' · бережём квоту OpenRouter':'')
+    return {...result,receipt,first:options[0].route,why:(skipped.length?skipped.join(', ')+' → ':'')+(forced?'выбран провайдер':reason)+' · '+(job?'локальные действия':item.kind==='math'?'расчёт':'текст')+context+sample}
    }
    if(job){
     const result=await job.execute(once({...item,kind:'tools'},job.prompt),event=>log({...event,route:item.route}))

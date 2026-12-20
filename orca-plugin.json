@@ -1,10 +1,10 @@
 {
     "manifestVersion":  2,
-    "publisher": "4work40-art",
+    "publisher":  "4work40-art",
     "id":  "model-route-doctor",
     "name":  "Model Route Doctor",
-    "version":  "0.44.1",
-    "description":  "See which model answered in Orca, compare verified OpenCode results by task, and check reported costs before choosing your next route.",
+    "version":  "0.45.0",
+    "description":  "Trace which model answered your OpenCode task, check reported costs and compare verified results. Open Models in Orca to try Auto with Google or OpenRouter.",
     "engines":  {
                     "orca":  "\u003e=1.4.248"
                 },
@@ -47,23 +47,23 @@
     "icon":  "assets/icon.png",
     "cover":  {
                   "path":  "assets/cover.png",
-                  "alt":  "Choose a model. See who answered. One local comparison of Gemini, Auto and Lightning on six tasks."
+                  "alt":  "Which model answered? Open Models in Orca to trace Auto to Nemotron Lightning."
               },
     "screenshots":  [
                         {
                             "path":  "assets/sessions.png",
-                            "alt":  "Auto answers an example inventory question with 637 and identifies Gemini 3.1 Flash Lite",
-                            "caption":  "Send a text task from Models and see which model replied."
+                            "alt":  "Inventory example. 780 units less 19 damaged leaves 761.",
+                            "caption":  "Try a stock calculation in Models → Auto."
                         },
                         {
-                            "caption":  "Compare the route you selected with the model that answered.",
+                            "caption":  "Open History to compare the requested route and responding model.",
                             "path":  "assets/history.png",
-                            "alt":  "Requested and responding model IDs in two example sessions"
+                            "alt":  "An invoice lookup returned AC71 through Nemotron Lightning in 37.3 seconds."
                         },
                         {
-                            "caption":  "Compare first-try accuracy, elapsed time and calls on six tasks.",
+                            "caption":  "Open Quality to compare accuracy and elapsed time on similar tasks.",
                             "path":  "assets/quality.png",
-                            "alt":  "One local benchmark with six correct answers per mode and no clear winner."
+                            "alt":  "Six correct answers per mode. Total times of 88.0, 94.1 and 158.5 seconds in one local comparison."
                         }
                     ],
     "license":  "MIT"
